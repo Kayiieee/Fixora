@@ -9,8 +9,8 @@ Base path is `/api/v1/`. Endpoints use DRF. Roles are R requester, A maintenance
 | GET, PATCH me/ | R/A/T | Own profile and allowlisted profile fields |
 | GET, POST buildings/, categories/, buildings/{id}/rooms/ | GET R/A/T, POST A | Browse scoped reference data or create |
 | GET, PATCH, DELETE buildings/{id}/, rooms/{id}/, categories/{id}/ | GET R/A/T, writes A | Reference detail, edit or deactivate |
-| GET, POST users/ | A | List/provision accounts, optional role filter |
-| GET, PATCH users/{id}/ | A | Detail and account updates including deactivation |
+| GET, POST users/ | A | List or provision technician accounts |
+| GET, PATCH, DELETE users/{id}/ | A | Inspect, update or deactivate a technician |
 | GET, POST requests/ | GET R/A/T, POST R | Scoped list or multipart create with room, category, description, photo |
 | GET, PATCH requests/{id}/ | GET R/A/T, PATCH R | Scoped detail or eligible edits of description, location and category |
 | POST requests/{id}/review/, close/ | A | Explicit state change |
@@ -36,6 +36,16 @@ Base path is `/api/v1/`. Endpoints use DRF. Roles are R requester, A maintenance
 - Refresh accepts JSON `{"refresh":"<refresh>"}` and returns both replacement tokens and their expiry timestamps. Store the pair together and serialize refresh calls. Both previous tokens stop working after rotation. The absolute session lifetime is seven days from login.
 - Logout accepts the same JSON payload and returns HTTP 204. It revokes the matching session. Repeating logout with the same well-formed token still returns HTTP 204. Sign-ins on other devices have separate sessions.
 - GET `me/` returns the signed-in profile. PATCH accepts `display_name` as the only writable field. Mobile API tokens belong in Android secure storage once the Flutter authentication client is implemented.
+
+## Phase 5 directory contract
+
+- Lists accept `search`, `active=true|false`, `page`, and `page_size`. Page size defaults to 20 and is capped at 100.
+- Requesters see active buildings, rooms and categories. Technicians see active references for their current assignments. Rooms under an inactive building are hidden from both roles. Administrators can see inactive records and make changes.
+- Create a room under `buildings/{id}/rooms/`. The URL determines the building. Room codes must be unique within that building, and the building stays fixed after creation.
+- A successful DELETE returns 204 and deactivates the record. PATCH `active=true` to reactivate reference records. Existing requests retain their links.
+- The administrator-only `users/` directory manages technician accounts. POST requires a username and initial password. PATCH supports display name, email, password and `is_active`. Technician role and platform privileges are server-controlled. Deactivation revokes the technician's mobile sessions and preserves assignments.
+
+## Planned request submission
 
 Example create as multipart fields `room=12`, `category=3`, `description=Ceiling light flickers`, and `photo=<file>`. A 201 JSON response includes `{"id":42,"reference":"FX-42","status":"submitted","room":12,"category":3}`. Reference format is illustrative.
 

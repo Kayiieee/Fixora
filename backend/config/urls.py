@@ -16,10 +16,18 @@ Including another URLconf
 """
 from django.contrib import admin
 from django.contrib.auth.views import LogoutView
-from django.urls import path
+from django.urls import include, path
+from rest_framework.routers import SimpleRouter
 
 from accounts.api import MobileLoginView, MobileLogoutView, MobileProfileView, MobileRefreshView
+from accounts.technicians import TechnicianViewSet
 from accounts.views import AdministratorLoginView, administrator_profile
+from facilities.api import BuildingViewSet, CategoryViewSet, RoomViewSet
+
+directory_router = SimpleRouter()
+directory_router.register('buildings', BuildingViewSet, basename='building')
+directory_router.register('categories', CategoryViewSet, basename='category')
+directory_router.register('users', TechnicianViewSet, basename='technician')
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -30,4 +38,15 @@ urlpatterns = [
     path('api/v1/auth/refresh/', MobileRefreshView.as_view(), name='mobile_refresh'),
     path('api/v1/auth/logout/', MobileLogoutView.as_view(), name='mobile_logout'),
     path('api/v1/me/', MobileProfileView.as_view(), name='mobile_profile'),
+    path('api/v1/', include(directory_router.urls)),
+    path(
+        'api/v1/buildings/<int:building_pk>/rooms/',
+        RoomViewSet.as_view({'get': 'list', 'post': 'create'}),
+        name='building-room-list',
+    ),
+    path(
+        'api/v1/rooms/<int:pk>/',
+        RoomViewSet.as_view({'get': 'retrieve', 'patch': 'partial_update', 'delete': 'destroy'}),
+        name='room-detail',
+    ),
 ]

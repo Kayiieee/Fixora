@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-01 — Phase 5 facility and technician management
+
+- Added paginated building, room, category and technician directory APIs.
+- Scoped reference visibility by role and assignment and enforced administrator-only writes.
+- Preserved historical references during deactivation and revoked deactivated technicians' mobile sessions.
+
 ## 2026-12-01 — Phase 4 authentication and authorization
 
 - Added administrator browser sessions and CSRF-protected profile updates.

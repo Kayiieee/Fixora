@@ -8,7 +8,7 @@ from django.utils.crypto import constant_time_compare
 from rest_framework.authentication import BaseAuthentication, get_authorization_header
 from rest_framework.exceptions import AuthenticationFailed
 
-from .models import MobileSession
+from .models import MobileSession, User
 
 ACCESS_LIFETIME = timedelta(minutes=15)
 SESSION_LIFETIME = timedelta(days=7)
@@ -33,7 +33,13 @@ def _rotate_credentials(session, now):
     }
 
 
+@transaction.atomic
 def create_mobile_session(user):
+    current_user = User.objects.select_for_update().filter(pk=user.pk, is_active=True).first()
+    if current_user is None or not constant_time_compare(
+        current_user.get_session_auth_hash(), user.get_session_auth_hash()
+    ):
+        raise AuthenticationFailed("Invalid username or password.")
     now = timezone.now()
     MobileSession.objects.filter(user=user, expires_at__lte=now).delete()
     session = MobileSession(
