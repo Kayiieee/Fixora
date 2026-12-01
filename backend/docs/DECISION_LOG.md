@@ -1,0 +1,16 @@
+# Decision log
+
+| ID | Status | Decision and rationale |
+| --- | --- | --- |
+| D01 | Required | Keep Django, DRF, PostgreSQL, Flutter Android and Django templates to meet the capstone stack. |
+| D02 | Blueprint approved | Use one modular Django application with shared workflow rules, Bootstrap for web, and one Flutter app with role-based routes. |
+| D03 | Proposed | Employ Django sessions for web and expiring DRF-compatible mobile tokens with secure storage. Confirm implementation and revocation behavior in Phase 2. |
+| D04 | Proposed | Owner edits only Submitted cases. Administrator closes after owner acknowledgment. Keep workflow linear with one active assignment. |
+| D05 | Proposed | Admin provisions accounts. Require room and submission image. Allow submission photo as before evidence and require an after photo and work summary at completion. |
+| D06 | Proposed | Use Low, Normal, High and Urgent priorities. Turnaround measures submission to completion. Confirm campus timezone and retention. |
+| D07 | Proposed | Keep stable releases on main and routine development on develop. Remote URL and branch strategy require confirmation. |
+| D08 | Open | Confirm Git workspace access for sibling Flutter project and Git metadata, host, APK distribution and submission conventions. |
+| D09 | Adopted for Phase 2 | Reuse the checked Python 3.14 virtual environment and existing dependency pins. Track Flutter and Dart versions from the installed SDK and verify Android toolchain compatibility before declaring setup complete. |
+| D10 | Adopted for Phase 2 | Read Django settings from local environment and target PostgreSQL. Defer first migration until the custom user is defined in Phase 3. Preserve the pre-existing SQLite artifact. |
+
+See [project analysis](PROJECT_ANALYSIS.md) for the approval questions.

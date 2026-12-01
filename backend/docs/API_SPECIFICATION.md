@@ -1,0 +1,34 @@
+# Draft API contract
+
+Base path is `/api/v1/`. Endpoints use DRF. Roles are R requester, A maintenance administrator, T assigned technician. Record scope in [SOFTWARE_REQUIREMENTS.md](SOFTWARE_REQUIREMENTS.md) applies before pagination and to nested objects.
+
+| Method and path relative to base | Role | Inputs or result |
+| --- | --- | --- |
+| POST auth/login/ | Public | Credentials → access and refresh credentials, role/profile |
+| POST auth/refresh/, auth/logout/ | Credential holder | Refresh token → rotated credentials or 204 on logout |
+| GET, PATCH me/ | R/A/T | Own profile and allowlisted profile fields |
+| GET, POST buildings/, categories/, buildings/{id}/rooms/ | GET R/A/T, POST A | Browse scoped reference data or create |
+| GET, PATCH, DELETE buildings/{id}/, rooms/{id}/, categories/{id}/ | GET R/A/T, writes A | Reference detail, edit or deactivate |
+| GET, POST users/ | A | List/provision accounts, optional role filter |
+| GET, PATCH users/{id}/ | A | Detail and account updates including deactivation |
+| GET, POST requests/ | GET R/A/T, POST R | Scoped list or multipart create with room, category, description, photo |
+| GET, PATCH requests/{id}/ | GET R/A/T, PATCH R | Scoped detail or eligible edits of description, location and category |
+| POST requests/{id}/review/, close/ | A | Explicit state change |
+| PATCH requests/{id}/priority/ | A | Valid priority |
+| GET, POST requests/{id}/assignments/ | GET A/T in scope, POST A | Assignment history in scope, or technician ID to assign |
+| POST requests/{id}/start/ | T | Start assigned work |
+| GET, POST requests/{id}/updates/ | GET R/A/T in scope, POST T | Visible work updates, or create work note |
+| POST requests/{id}/complete/ | T | Completion note and approved evidence IDs |
+| POST requests/{id}/acknowledge/ | R | Acknowledge owned Completed record |
+| GET requests/{id}/history/ | R/A/T | Scoped timestamped timeline |
+| GET, POST requests/{id}/attachments/ | GET R/A/T, POST T within approved stage | Metadata listing or multipart work evidence |
+| GET requests/{id}/attachments/{file_id}/content/ | R/A/T | Protected binary response |
+| GET notifications/ | R/A/T | Own inbox with optional read-state filter |
+| POST notifications/{id}/read/ | R/A/T | Mark own item read idempotently |
+| GET reports/pending/, completed/, workload/, turnaround/ | A | Actual records and aggregates, date and relevant dimensions |
+| GET audit/ | A | Paginated administrative audit trail |
+| GET schema/, docs/ | Approved access | OpenAPI document and Swagger UI |
+
+Example create as multipart fields `room=12`, `category=3`, `description=Ceiling light flickers`, and `photo=<file>`. A 201 JSON response includes `{"id":42,"reference":"FX-42","status":"submitted","room":12,"category":3}`. Reference format is illustrative.
+
+List responses contain `count`, `next`, `previous` and `results`. Requests support authorized status/category/location/date filters and reference/description search where useful. Use 200 for read/update, 201 for create, 204 for successful no-content actions, 400 for validation, 401 for missing/invalid mobile credentials, 403 for known disallowed roles, 404 for inaccessible objects, 409 for incompatible workflow state, and 429 for throttling. Example 400 response is `{"code":"validation_error","message":"Check the submitted fields.","fields":{"photo":["Select an image."]}}`. Document malformed uploads, token errors, and permission behavior in OpenAPI. Phase 9 ships runnable API collection using environment variables for base URL and demo credentials, with representative valid and invalid outcomes.
