@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Fixora profile</title>
+</head>
+<body>
+    <main>
+        <h1>Profile</h1>
+        <p>{{ request.user.username }} · {{ request.user.get_role_display }}</p>
+        <form method="post">
+            {% csrf_token %}
+            {{ form.as_p }}
+            <button type="submit">Save profile</button>
+        </form>
+        <form method="post" action="{% url 'administrator_logout' %}">
+            {% csrf_token %}
+            <button type="submit">Sign out</button>
+        </form>
+    </main>
+</body>
+</html>

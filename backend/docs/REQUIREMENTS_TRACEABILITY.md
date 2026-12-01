@@ -1,6 +1,6 @@
 # Requirements traceability
 
-Sources abbreviate the [capstone brief](Proposed%20Project.md) and supplied Master Instructions. Acceptance IDs refer to the [testing plan](TESTING_PLAN.md). A16 passed its Phase 2 setup and Phase 3 migration and integrity checks. See [project progress](PROJECT_PROGRESS.md) for the results. A01–A15 remain scheduled for their owning phases.
+Sources abbreviate the [capstone brief](Proposed%20Project.md) and supplied Master Instructions. Acceptance IDs refer to the [testing plan](TESTING_PLAN.md). A16 passed setup and migration checks. A01 passed for Phase 4 authentication and profile routes and record-scoping queries. Request and evidence HTTP authorization checks belong to their owning phases. See [project progress](PROJECT_PROGRESS.md).
 
 | Requirement | Source | Phase | Acceptance |
 | --- | --- | --- | --- |

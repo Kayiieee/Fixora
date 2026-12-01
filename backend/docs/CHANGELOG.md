@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-01 — Phase 4 authentication and authorization
+
+- Added administrator browser sessions and CSRF-protected profile updates.
+- Added mobile bearer login, token rotation, revocation and own-profile access.
+- Added role and record scoping helpers and verified 23 tests on PostgreSQL.
+
 ## 2026-12-01 — Phase 3 database foundation
 
 - Added the custom Django user and PostgreSQL models for facilities, maintenance, audit and notifications.

@@ -1,6 +1,6 @@
 # Project progress
 
-Updated 2026-12-01. Phases 0–3 are complete. Phase 4 is next and awaits direction. Phases 5–16 are pending.
+Updated 2026-12-01. Phases 0–4 are complete. Phase 5 is next and awaits direction. Phases 6–16 are pending.
 
 - [x] Inspect workspace, Git configuration and capstone brief.
 - [x] Define roles, scope, workflow, risks and open decisions.
@@ -17,6 +17,9 @@ Updated 2026-12-01. Phases 0–3 are complete. Phase 4 is next and awaits direct
 - [x] Create and verify the private GitHub remote and publish the approved blueprint.
 - [x] Define eleven domain entities, including the custom Django user, and apply initial PostgreSQL migrations.
 - [x] Configure Django admin, seed synthetic data, and verify database integrity and persisted sample rows.
+- [x] Implement administrator web sign-in, session logout and profile editing.
+- [x] Implement mobile login, rotating refresh, logout and profile endpoints with scoped record queries.
+- [x] Apply the mobile-session migration and pass 23 PostgreSQL tests.
 
 P00 and P01 passed document review and approval. Phase 2 verified a clean dependency install, Django startup against temporary PostgreSQL and the Flutter starter. Phase 3 completed A16. Initial migrations ran on the dedicated PostgreSQL 19 database and again on the fresh Django test database. A second local migrate found no pending changes, the migration drift check passed, and a query after restart verified three synthetic users, one building, two rooms and two categories. All 12 PostgreSQL tests passed after correcting an assertion to inspect the notification uniqueness constraint separately from indexes. A01–A15 remain scheduled for their owning phases.
 
@@ -24,4 +27,4 @@ Flutter Doctor reported Flutter 3.50.1, Dart 3.14.0 and Android SDK 36.0.0. The 
 
 The Phase 2 commit `d690558` was verified on `origin/develop` in [the private GitHub repository](https://github.com/Kayiieee/Fixora). Use `git log -1` and `git status --short --branch` for the current commit and upstream state.
 
-The dedicated cluster is stopped between sessions. Start it using the README when needed. Phase 4 covers sign-in, tokens, profiles and role and object permissions.
+Phase 4 verified A01 for the available auth and profile routes and at the query-policy boundary for request, evidence and inbox records. Cross-record HTTP checks remain part of the phases that add those endpoints. The dedicated cluster is stopped between sessions. Phase 5 adds facility, category and technician management.

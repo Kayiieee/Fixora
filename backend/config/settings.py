@@ -78,6 +78,22 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'config.wsgi.application'
 AUTH_USER_MODEL = 'accounts.User'
+LOGIN_URL = 'administrator_login'
+LOGIN_REDIRECT_URL = 'administrator_profile'
+LOGOUT_REDIRECT_URL = 'administrator_login'
+SESSION_COOKIE_AGE = 8 * 60 * 60
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': ['accounts.tokens.MobileTokenAuthentication'],
+    'DEFAULT_PERMISSION_CLASSES': ['rest_framework.permissions.IsAuthenticated'],
+    'DEFAULT_THROTTLE_RATES': {
+        'mobile_login': '10/min',
+        'mobile_refresh': '60/min',
+        'mobile_logout': '60/min',
+    },
+}
 
 
 # Database

@@ -24,3 +24,21 @@ class User(AbstractUser):
         constraints = [
             models.CheckConstraint(condition=models.Q(role__in=Role.values), name="user_valid_role")
         ]
+
+
+class MobileSession(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="mobile_sessions")
+    access_digest = models.CharField(max_length=64, unique=True)
+    refresh_digest = models.CharField(max_length=64, unique=True)
+    auth_hash = models.CharField(max_length=64)
+    access_expires_at = models.DateTimeField()
+    expires_at = models.DateTimeField()
+
+    class Meta:
+        indexes = [models.Index(fields=["user", "expires_at"], name="mobile_user_expiry_idx")]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(access_expires_at__lte=models.F("expires_at")),
+                name="mobile_access_before_session_end",
+            )
+        ]

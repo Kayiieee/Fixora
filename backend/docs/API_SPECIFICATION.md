@@ -29,6 +29,14 @@ Base path is `/api/v1/`. Endpoints use DRF. Roles are R requester, A maintenance
 | GET audit/ | A | Paginated administrative audit trail |
 | GET schema/, docs/ | Approved access | OpenAPI document and Swagger UI |
 
+## Phase 4 authentication contract
+
+- Login accepts JSON `{"username":"your-username","password":"your-password"}`. Success returns `access`, `refresh`, `access_expires_at`, `refresh_expires_at` and `profile`. Profile contains `id`, `username`, `display_name` and `role`. Invalid credentials return HTTP 401.
+- Send `Authorization: Bearer <access>` for protected routes. Access lasts up to 15 minutes. Both token values are opaque. Use the returned expiry timestamps to manage the session.
+- Refresh accepts JSON `{"refresh":"<refresh>"}` and returns both replacement tokens and their expiry timestamps. Store the pair together and serialize refresh calls. Both previous tokens stop working after rotation. The absolute session lifetime is seven days from login.
+- Logout accepts the same JSON payload and returns HTTP 204. It revokes the matching session. Repeating logout with the same well-formed token still returns HTTP 204. Sign-ins on other devices have separate sessions.
+- GET `me/` returns the signed-in profile. PATCH accepts `display_name` as the only writable field. Mobile API tokens belong in Android secure storage once the Flutter authentication client is implemented.
+
 Example create as multipart fields `room=12`, `category=3`, `description=Ceiling light flickers`, and `photo=<file>`. A 201 JSON response includes `{"id":42,"reference":"FX-42","status":"submitted","room":12,"category":3}`. Reference format is illustrative.
 
 List responses contain `count`, `next`, `previous` and `results`. Requests support authorized status/category/location/date filters and reference/description search where useful. Use 200 for read/update, 201 for create, 204 for successful no-content actions, 400 for validation, 401 for missing/invalid mobile credentials, 403 for known disallowed roles, 404 for inaccessible objects, 409 for incompatible workflow state, and 429 for throttling. Example 400 response is `{"code":"validation_error","message":"Check the submitted fields.","fields":{"photo":["Select an image."]}}`. Document malformed uploads, token errors, and permission behavior in OpenAPI. Phase 9 ships runnable API collection using environment variables for base URL and demo credentials, with representative valid and invalid outcomes.

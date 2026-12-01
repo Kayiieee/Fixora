@@ -45,6 +45,8 @@ On another machine, create an empty PostgreSQL database and a role that owns it.
 
 Use your locally chosen superuser credentials at `http://127.0.0.1:8000/admin/`. The optional seed command requires `DJANGO_DEBUG=True` and safely repeats without duplicating the three password-disabled demo users or facility references.
 
+The administrator website sign-in is at `http://127.0.0.1:8000/accounts/login/`. A maintenance administrator can sign in there and edit their display name. The Django administration site uses Django staff privileges. For mobile sign-in, refresh, logout and profile requests, see the [API contract](docs/API_SPECIFICATION.md).
+
 ## Android tooling
 
 The Android-only Flutter starter is in the sibling `mobile` directory. The checked SDK is Flutter 3.50.1 stable with Dart 3.14.0. The Gradle build uses Android SDK Platform 36 and NDK 28.2.13676358. Flutter Doctor reported that Android SDK Command-line Tools were absent, which prevents it from checking license status. For SDK command-line management, install **Android SDK Command-line Tools (latest)** from Android Studio's SDK Manager and review the licenses with `flutter doctor --android-licenses`. From this backend directory:

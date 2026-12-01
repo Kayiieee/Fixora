@@ -2,6 +2,7 @@ from datetime import timedelta
 from io import StringIO
 
 from django.core.exceptions import ValidationError
+from django.contrib.auth.models import AnonymousUser
 from django.core.management import call_command
 from django.db import IntegrityError, connection, transaction
 from django.db.models import ProtectedError
@@ -12,6 +13,9 @@ from django.utils import timezone
 from accounts.models import Role, User
 from facilities.models import Building, Category, Room
 from notifications.models import Notification, NotificationKind
+from notifications.access import visible_notifications
+
+from .access import visible_request_children, visible_requests
 
 from .models import (
     Assignment, Attachment, AttachmentPurpose, MaintenanceUpdate, ServiceRequest, Status,
@@ -81,6 +85,40 @@ class DatabaseFoundationTests(TestCase):
         first.ended_at = timezone.now()
         first.save(update_fields=["ended_at"])
         self.assertNotEqual(self.create_assignment().pk, first.pk)
+
+    def test_record_scope_for_roles_and_inactive_users(self):
+        outsider = User.objects.create_user(username="outsider")
+        unassigned = User.objects.create_user(username="unassigned", role=Role.TECHNICIAN)
+        assignment = self.create_assignment()
+        other = ServiceRequest.objects.create(
+            requester=outsider, room=self.room, category=self.category, description="Other issue"
+        )
+        evidence = Attachment.objects.create(
+            request=self.request, uploader=self.requester, storage_key="test/owned.jpg",
+            purpose=AttachmentPurpose.SUBMISSION, media_type="image/jpeg", byte_size=10,
+        )
+        notice = Notification.objects.create(
+            request=self.request, recipient=self.requester,
+            event_key="owned-1", kind=NotificationKind.STATUS,
+        )
+        cases = (
+            (self.requester, [self.request]), (outsider, [other]),
+            (self.technician, [self.request]), (unassigned, []),
+            (self.operator, [self.request, other]), (AnonymousUser(), []),
+        )
+        for user, expected in cases:
+            with self.subTest(user=user):
+                self.assertCountEqual(visible_requests(user), expected)
+                expected_evidence = [evidence] if self.request in expected else []
+                self.assertCountEqual(visible_request_children(user, Attachment.objects.all()), expected_evidence)
+        self.assertCountEqual(visible_notifications(self.requester, Notification.objects.all()), [notice])
+        self.assertFalse(visible_notifications(self.operator, Notification.objects.all()).exists())
+        self.technician.is_active = False
+        self.assertFalse(visible_requests(self.technician).exists())
+        self.technician.is_active = True
+        assignment.ended_at = timezone.now()
+        assignment.save(update_fields=["ended_at"])
+        self.assertFalse(visible_requests(self.technician).exists())
 
     def test_child_records_validate_parent_scope(self):
         assignment = self.create_assignment()
