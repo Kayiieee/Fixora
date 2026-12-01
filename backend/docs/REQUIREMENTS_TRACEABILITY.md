@@ -1,6 +1,6 @@
 # Requirements traceability
 
-Sources abbreviate the [capstone brief](Proposed%20Project.md) and supplied Master Instructions. Acceptance IDs refer to the [testing plan](TESTING_PLAN.md). A16 has partial Phase 2 setup evidence in [project progress](PROJECT_PROGRESS.md). Application behavior and database integrity evidence remain pending.
+Sources abbreviate the [capstone brief](Proposed%20Project.md) and supplied Master Instructions. Acceptance IDs refer to the [testing plan](TESTING_PLAN.md). A16 passed its Phase 2 setup and Phase 3 migration and integrity checks. See [project progress](PROJECT_PROGRESS.md) for the results. A01–A15 remain scheduled for their owning phases.
 
 | Requirement | Source | Phase | Acceptance |
 | --- | --- | --- | --- |

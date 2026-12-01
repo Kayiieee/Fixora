@@ -12,5 +12,7 @@
 | D08 | Open | Confirm host, APK distribution and submission conventions. Sibling Flutter setup and parent Git operations used approved workspace access. |
 | D09 | Adopted for Phase 2 | Reuse the checked Python 3.14 virtual environment and existing dependency pins. Track Flutter and Dart versions from the installed SDK and verify Android toolchain compatibility before declaring setup complete. |
 | D10 | Adopted for Phase 2 | Read Django settings from local environment and target PostgreSQL. Defer first migration until the custom user is defined in Phase 3. Preserve the pre-existing SQLite artifact. |
+| D11 | Adopted for Phase 3 | Extend Django's username-based user model, keep Fixora roles separate from Django staff permissions, and generate UUID request references. |
+| D12 | Adopted for Phase 3 | Keep the local PostgreSQL cluster and credentials ignored. Seed password-disabled synthetic users in development. Restrict workflow records to inspection through the built-in admin. |
 
 See [project analysis](PROJECT_ANALYSIS.md) for the approval questions.

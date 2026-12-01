@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-01 — Phase 3 database foundation
+
+- Added the custom Django user and PostgreSQL models for facilities, maintenance, audit and notifications.
+- Migrated the dedicated local Fixora database, configured Django admin and seeded synthetic data.
+- Verified persisted demo data, migration consistency, constraints and indexes with 12 passing PostgreSQL tests.
+
 ## 2026-12-01 — Phase 2 development environment setup
 
 - Received blueprint approval and verified installed development tools and Python package consistency.

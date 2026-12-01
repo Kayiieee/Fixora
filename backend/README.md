@@ -10,20 +10,40 @@ Run these commands from the backend directory. The existing environment was chec
 py -3.14 -m venv .venv
 & .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 & .\.venv\Scripts\python.exe -m pip check
-Copy-Item .env.example .env
+if (!(Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
 ```
 
-Run the copy command only when `.env` does not already exist. If reusing the existing `venv`, point the commands at `.\venv\Scripts\python.exe`. A virtual environment keeps the project's packages separate from other Python installations.
+If reusing the existing `venv`, point the commands at `.\venv\Scripts\python.exe`. A virtual environment keeps the project's packages separate from other Python installations.
 
-Generate a local Django key with the following command. Put the result in `DJANGO_SECRET_KEY` in your private `.env`. Keep that file local. Process environment variables take precedence over the file.
+If your private `.env` has a blank `DJANGO_SECRET_KEY`, generate a local key and put the result there. Keep that file local. Process environment variables take precedence over the file.
 
 ```powershell
-& .\.venv\Scripts\python.exe -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"
+& .\.venv\Scripts\python.exe -c "from secrets import token_urlsafe; print(token_urlsafe(48))"
+```
+
+### PostgreSQL and Django startup
+
+On this machine a dedicated development cluster was initialized at `.postgresql/data` on loopback port `53716`. The cluster and private credentials are ignored by Git. Start it from the backend directory when needed and stop it when finished.
+
+```powershell
+$fixoraPostgres = 'C:/Program Files/PostgreSQL/19/bin/pg_ctl.exe'
+& $fixoraPostgres -D .postgresql/data -l .postgresql/postgresql.log -w start
+# When finished with Django and any tests:
+& $fixoraPostgres -D .postgresql/data -m fast -w stop
+```
+
+On another machine, create an empty PostgreSQL database and a role that owns it. Set the `POSTGRES_*` variables in your private `.env` for that database. For the default Django test runner, a local development role needs permission to create and remove the test database. The workspace cluster grants its application role `CREATEDB` for this purpose. Keep the existing SQLite file separate. Apply the initial migrations to the empty PostgreSQL database and start the Django server.
+
+```powershell
 & .\.venv\Scripts\python.exe manage.py check
+& .\.venv\Scripts\python.exe manage.py migrate
+& .\.venv\Scripts\python.exe manage.py seed_demo_data
+& .\.venv\Scripts\python.exe manage.py createsuperuser
+& .\.venv\Scripts\python.exe manage.py test
 & .\.venv\Scripts\python.exe manage.py runserver 127.0.0.1:8000
 ```
 
-The settings use PostgreSQL. Set `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, and `POSTGRES_PASSWORD` for your local Fixora database. Phase 3 configures the project database and adds the custom user model before the first migration. Until then, `manage.py check` verifies settings, and a database-backed server may report missing database access or unapplied migrations. Leave the existing SQLite file in place. Once Phase 3 is verified, open `http://127.0.0.1:8000/admin/` to check the admin sign-in page.
+Use your locally chosen superuser credentials at `http://127.0.0.1:8000/admin/`. The optional seed command requires `DJANGO_DEBUG=True` and safely repeats without duplicating the three password-disabled demo users or facility references.
 
 ## Android tooling
 
