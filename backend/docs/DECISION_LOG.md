@@ -8,8 +8,8 @@
 | D04 | Proposed | Owner edits only Submitted cases. Administrator closes after owner acknowledgment. Keep workflow linear with one active assignment. |
 | D05 | Proposed | Admin provisions accounts. Require room and submission image. Allow submission photo as before evidence and require an after photo and work summary at completion. |
 | D06 | Proposed | Use Low, Normal, High and Urgent priorities. Turnaround measures submission to completion. Confirm campus timezone and retention. |
-| D07 | Proposed | Keep stable releases on main and routine development on develop. Remote URL and branch strategy require confirmation. |
-| D08 | Open | Confirm Git workspace access for sibling Flutter project and Git metadata, host, APK distribution and submission conventions. |
+| D07 | Adopted | Use develop for routine development and reserve main for stable releases. The student authorized creating the private Fixora GitHub repository. |
+| D08 | Open | Confirm host, APK distribution and submission conventions. Sibling Flutter setup and parent Git operations used approved workspace access. |
 | D09 | Adopted for Phase 2 | Reuse the checked Python 3.14 virtual environment and existing dependency pins. Track Flutter and Dart versions from the installed SDK and verify Android toolchain compatibility before declaring setup complete. |
 | D10 | Adopted for Phase 2 | Read Django settings from local environment and target PostgreSQL. Defer first migration until the custom user is defined in Phase 3. Preserve the pre-existing SQLite artifact. |
 

@@ -19,7 +19,7 @@ Use synthetic accounts for two requesters, two technicians and an administrator,
 | A13 | Demonstrate requester login and photo submission → DRF validation → PostgreSQL write → web review and assignment → Flutter technician start and completion with evidence → requester sees and acknowledges → approved closure. Verify both clients, audit, notifications and report changes. Record all unit, functional, authorization, integrity, upload, UI and integration results. |
 | A14 | Install signed APK on Android, authenticate against deployed HTTPS, and complete smoke workflow. Verify database and private media persist across a restart. Confirm backup restore and safe production settings. |
 | A15 | Audit final checklist, traceability, report, manuscript, guides, GitHub source, tag and live demo deliverables. |
-| A16 | From documented setup verify tools, safe env configuration, dependency installation and startup. Apply migrations to new PostgreSQL and query synthetic fixtures, then verify keys, constraints and indexes. |
+| A16 | Phase 2 verifies the documented toolchain, safe environment configuration, fresh Python dependency installation, Django startup against PostgreSQL, Flutter starter analysis and tests, Android debug build, and GitHub connectivity. Phase 3 applies migrations to fresh PostgreSQL, queries synthetic fixtures, and verifies keys, constraints and indexes. |
 | P00 | Verify brief and master instructions were analyzed, workspace and Git observed, approval questions and risks documented. |
 | P01 | Verify all 14 documents, internal links, requirements IDs, diagrams, phase coverage and approval state. |
 
