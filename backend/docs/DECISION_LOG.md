@@ -24,5 +24,6 @@
 | D20 | Adopted for Phase 12 | Technician mobile uses the same request endpoints and server workflow actions as web operations. Completion remains blocked until the server accepts a work note and normalized evidence photo; task visibility stays assignment-scoped. |
 | D21 | Adopted for Phase 13 | Reports are read-only administrator API views over live records. Pending includes Submitted through In Progress; completed includes Completed and Closed; turnaround is unavailable rather than zero when no completion records exist. |
 | D22 | Adopted for Phase 14 | Treat migration drift, Django checks, backend tests, Flutter analysis/tests and a debug APK build as the integration gate before deployment work. All gates passed; existing OpenAPI generator warnings for custom APIViews are non-blocking and remain documented for later schema refinement. |
+| D23 | Adopted for UI polish | Use a restrained teal Fixora palette, soft neutral background, rounded surfaces and clear status chips across web and mobile. Apply shared foundations before screen-specific redesigns. |
 
 See [project analysis](PROJECT_ANALYSIS.md) for the approval questions.

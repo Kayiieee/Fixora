@@ -1,4 +1,5 @@
-{% load maintenance_tags %}
+{% load static maintenance_tags %}
+<link rel="stylesheet" href="{% static 'maintenance/app.css' %}">
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fixora operations</title><style>body{font:16px system-ui;margin:0;background:#f4f7fb;color:#172033}main{max-width:1200px;margin:auto;padding:24px}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}.card,table{background:white;border-radius:10px;padding:14px;box-shadow:0 1px 4px #ccd}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{text-align:left;padding:10px;border-bottom:1px solid #e5e9f0}a{color:#175cd3}form{display:flex;gap:8px;flex-wrap:wrap}input,select,button{padding:8px;border:1px solid #b8c2d1;border-radius:6px}</style></head><body><main>
 <h1>Operations dashboard</h1><p><a href="{% url 'operations-reports' %}">Reports and audit</a> · <a href="{% url 'administrator_profile' %}">Profile</a></p>
 <section class="cards">{% for status,label in statuses %}<div class="card"><strong>{{ counts|get_item:status }}</strong><br>{{ label }}</div>{% endfor %}</section>

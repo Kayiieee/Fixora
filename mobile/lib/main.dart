@@ -14,7 +14,19 @@ class FixoraApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'Fixora',
-    theme: ThemeData(colorScheme: .fromSeed(seedColor: Colors.teal)),
+    theme: ThemeData(
+      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0F766E)),
+      useMaterial3: true,
+      scaffoldBackgroundColor: const Color(0xFFF5F8FA),
+      appBarTheme: const AppBarTheme(centerTitle: false, elevation: 0, backgroundColor: Color(0xFFF5F8FA)),
+      inputDecorationTheme: const InputDecorationTheme(
+        filled: true,
+        fillColor: Colors.white,
+        border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12)), borderSide: BorderSide.none),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12)), borderSide: BorderSide(color: Color(0xFFE4E7EC))),
+      ),
+      cardTheme: const CardThemeData(margin: EdgeInsets.symmetric(vertical: 6), elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(16)))),
+    ),
     home: const RequestScreen(),
   );
 }

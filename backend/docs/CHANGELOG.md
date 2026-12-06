@@ -1,5 +1,10 @@
 # Changelog
 
+## UI polish foundation
+
+- Added shared Fixora web visual tokens for modern spacing, surfaces, typography, controls and status styling.
+- Upgraded the Flutter app to a cohesive Material 3 teal theme with polished inputs, cards and app-bar treatment.
+
 ## Phase 8
 
 - Added administrator operations dashboard, searchable request queue and responsive request detail screen.
