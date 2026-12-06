@@ -1,5 +1,11 @@
 # Changelog
 
+## Phase 8
+
+- Added administrator operations dashboard, searchable request queue and responsive request detail screen.
+- Added web controls for review, priority, technician assignment and closure through shared workflow services.
+- Added status history, audit trail, active workload and turnaround reporting views.
+
 ## 2026-12-07 — Phase 6 live transaction verified
 
 - Verified a physical Android submission through DRF and PostgreSQL.

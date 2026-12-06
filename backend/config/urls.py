@@ -24,6 +24,7 @@ from accounts.technicians import TechnicianViewSet
 from accounts.views import AdministratorLoginView, administrator_profile
 from facilities.api import BuildingViewSet, CategoryViewSet, RoomViewSet
 from maintenance.api import RequestViewSet
+from maintenance.views import dashboard, reports, request_detail
 
 directory_router = SimpleRouter()
 directory_router.register('buildings', BuildingViewSet, basename='building')
@@ -32,6 +33,9 @@ directory_router.register('users', TechnicianViewSet, basename='technician')
 directory_router.register('requests', RequestViewSet, basename='request')
 
 urlpatterns = [
+    path('operations/', dashboard, name='operations-dashboard'),
+    path('operations/reports/', reports, name='operations-reports'),
+    path('operations/requests/<int:pk>/', request_detail, name='operations-request-detail'),
     path('admin/', admin.site.urls),
     path('accounts/login/', AdministratorLoginView.as_view(), name='administrator_login'),
     path('accounts/logout/', LogoutView.as_view(), name='administrator_logout'),
