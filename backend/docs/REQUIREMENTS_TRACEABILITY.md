@@ -6,7 +6,7 @@ Sources abbreviate the [capstone brief](Proposed%20Project.md) and supplied Mast
 | --- | --- | --- | --- |
 | F01 Roles, profiles, sessions, account management and access | Brief C, common; master 3–5 and 10 | 3, 4, 5, 8, 10 | A01, A07, A09 |
 | F02 Facility and category management and technician directory | Brief C, F; master phase 5 | 5, 8 | A02 passed in Phase 5. A07 web checks are scheduled for Phase 8. |
-| F03 Request submit, classification, edit, photo and tracking | Brief C–F; master phase 6 and 11 | 6, 11 | Phase 6 backend and Flutter tests passed. A03 live Android-to-web submission remains unexecuted. |
+| F03 Request submit, classification, edit, photo and tracking | Brief C–F; master phase 6 and 11 | 6, 11 | A03 passed for the live physical Android transaction, PostgreSQL persistence, private photo and Django admin visibility. A10 requester workflow completion remains scheduled for Phase 11. |
 | F04 Admin review, assignment, priority and workload | Brief C; master phases 7–8 | 7, 8, 13 | A04, A07, A12 |
 | F05 Assigned work, notes, photos, history and progress | Brief C–D; master phases 7, 12 | 7, 12 | A05, A11 |
 | F06 Linear state flow, history and acknowledgment | Brief C–D; master phases 7 and 11 | 6, 7, 11 | A03, A04, A06, A10, A13 |

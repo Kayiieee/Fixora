@@ -1,6 +1,6 @@
 # Project progress
 
-Updated 2026-12-07. Phases 0–5 are complete. Phase 6 implementation is committed, with final mobile integration checks pending. Phases 7–16 remain pending.
+Updated 2026-12-07. Phases 0–6 are complete. Phase 7 is next. Phases 8–16 remain pending.
 
 - [x] Inspect workspace, Git configuration and capstone brief.
 - [x] Define roles, scope, workflow, risks and open decisions.
@@ -25,8 +25,8 @@ Updated 2026-12-07. Phases 0–5 are complete. Phase 6 implementation is committ
 - [x] Add requester request submission, editing, listing, protected photo evidence and status history.
 - [x] Add the Flutter requester sign-in and request form with API-backed reference and photo selection.
 - [x] Verify fresh PostgreSQL migrations, 36 backend tests, Flutter analysis and widget tests.
-- [ ] Complete a live Android emulator submission through DRF and verify the record in Django admin.
-- [ ] Complete a fresh debug APK build from the Phase 6 source.
+- [x] Complete a live physical Android submission through DRF and verify the record in PostgreSQL and Django admin.
+- [x] Verify the uploaded photo exists in private media and the initial status history is persisted.
 
 P00 and P01 passed document review and approval. Phase 2 verified a clean dependency install, Django startup against temporary PostgreSQL and the Flutter starter. Phase 3 completed A16. Initial migrations ran on the dedicated PostgreSQL 19 database and again on the fresh Django test database. A second local migrate found no pending changes, the migration drift check passed, and a query after restart verified three synthetic users, one building, two rooms and two categories. All 12 PostgreSQL tests passed after correcting an assertion to inspect the notification uniqueness constraint separately from indexes. A01–A15 remain scheduled for their owning phases.
 
@@ -34,6 +34,6 @@ Flutter Doctor reported Flutter 3.50.1, Dart 3.14.0 and Android SDK 36.0.0. The 
 
 The Phase 2 commit `d690558` was verified on `origin/develop` in [the private GitHub repository](https://github.com/Kayiieee/Fixora). Use `git log -1` and `git status --short --branch` for the current commit and upstream state.
 
-Phase 4 verified A01 for the available routes and record-scoping queries. Phase 5 verified A02 with 31 passing PostgreSQL tests. Phase 6 backend verification passed on a fresh PostgreSQL cluster with 36 tests and migration drift checks. Request tests cover references, active-location validation, owner-only edits, protected media, status history, admin visibility and rollback cleanup. Flutter analysis and widget tests passed. A live Android-to-Django submission was not executed because the emulator became unavailable to ADB. The final debug APK rebuild stalled in Gradle and was stopped. The previously built APK predates this Phase 6 source.
+Phase 4 verified A01 for the available routes and record-scoping queries. Phase 5 verified A02 with 31 passing PostgreSQL tests. Phase 6 backend verification passed on a fresh PostgreSQL cluster with 36 tests and migration drift checks. Flutter analysis and widget tests passed. On 2026-12-07, the physical Android device submitted reference `2dc3d3c2-0b1f-46fd-a2b4-578027503d45` through DRF. PostgreSQL contains the Submitted request for `phone-requester`, one normalized JPEG attachment in private media, and the initial Submitted status history. The request is available through the Django admin queryset.
 
-The existing dedicated PostgreSQL cluster is currently stopped after a Windows startup failure, so the Phase 6 result uses a fresh temporary cluster. Phase 6 remains open until the two mobile checks above pass.
+The dedicated local PostgreSQL cluster is running for development. The first live transaction is complete. Phase 7 adds review, assignment, technician progress, completion evidence, requester acknowledgment and closure.

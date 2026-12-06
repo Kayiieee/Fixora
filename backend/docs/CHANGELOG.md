@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-07 — Phase 6 live transaction verified
+
+- Verified a physical Android submission through DRF and PostgreSQL.
+- Confirmed the private normalized photo, initial status history and Django admin visibility for reference `2dc3d3c2-0b1f-46fd-a2b4-578027503d45`.
+
 ## 2026-12-07 — Phase 6 request submission
 
 - Added authenticated request submission, editing, pagination, status history and private photo evidence.

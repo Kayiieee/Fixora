@@ -15,6 +15,6 @@
 | D11 | Adopted for Phase 3 | Extend Django's username-based user model, keep Fixora roles separate from Django staff permissions, and generate UUID request references. |
 | D12 | Adopted for Phase 3 | Keep the local PostgreSQL cluster and credentials ignored. Seed password-disabled synthetic users in development. Restrict workflow records to inspection through the built-in admin. |
 | D13 | Adopted for Phase 5 | Directory deletion deactivates records. Room buildings and technician usernames stay fixed after creation. The Phase 5 user directory is limited to technician accounts without system privileges. |
-| D14 | Adopted for Phase 6 | Request photos are normalized to JPEG, stripped of metadata and stored under private media paths. Request edits are limited to the owner while Submitted. The live Android transaction remains a pending acceptance check because the emulator was unavailable to ADB. |
+| D14 | Adopted for Phase 6 | Request photos are normalized to JPEG, stripped of metadata and stored under private media paths. Request edits are limited to the owner while Submitted. The live physical Android transaction passed on 2026-12-07. |
 
 See [project analysis](PROJECT_ANALYSIS.md) for the approval questions.
