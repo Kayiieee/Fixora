@@ -21,5 +21,6 @@
 | D17 | Adopted for Phase 9 | Publish the versioned DRF contract through drf-spectacular at `/api/v1/schema/` and `/api/v1/docs/`, and keep a Postman collection parameterized by base URL and bearer token. |
 | D18 | Adopted for Phase 10 | Store mobile access and refresh credentials only in platform secure storage, restore them on startup, and route by the server-provided role. Keep the existing requester submission flow intact while technician and administrator mobile screens are delivered in later phases. |
 | D19 | Adopted for Phase 11 | Notifications are exposed as a recipient-scoped paginated inbox with idempotent read actions. Requester mobile refreshes requests and notifications together after sign-in and keeps server authorization as the source of truth. |
+| D20 | Adopted for Phase 12 | Technician mobile uses the same request endpoints and server workflow actions as web operations. Completion remains blocked until the server accepts a work note and normalized evidence photo; task visibility stays assignment-scoped. |
 
 See [project analysis](PROJECT_ANALYSIS.md) for the approval questions.

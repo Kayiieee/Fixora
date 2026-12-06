@@ -22,6 +22,11 @@
 - Added requester request and notification inbox support to the Flutter client.
 - Added authenticated, recipient-scoped notification list and read endpoints.
 
+## Phase 12
+
+- Added technician task list and role-specific mobile workspace.
+- Added start-work, progress note and completion evidence actions using shared workflow APIs.
+
 ## 2026-12-07 — Phase 6 live transaction verified
 
 - Verified a physical Android submission through DRF and PostgreSQL.

@@ -41,6 +41,9 @@ class _RequestScreenState extends State<RequestScreen> {
   List<ReferenceOption> _categories = [];
   List<RequestSummary> _requests = [];
   List<NotificationItem> _notifications = [];
+  RequestSummary? _selectedTask;
+  final _workNote = TextEditingController();
+  XFile? _completionPhoto;
   int? _building;
   int? _room;
   int? _category;
@@ -57,7 +60,7 @@ class _RequestScreenState extends State<RequestScreen> {
     if (!mounted || !restored) return;
     setState(() => _signedIn = true);
     if (_api.role == 'requester') await _loadReferences();
-    if (_api.role == 'requester') await _loadInbox();
+    await _loadInbox();
   }
 
   Future<void> _loadInbox() async {
@@ -70,6 +73,7 @@ class _RequestScreenState extends State<RequestScreen> {
     _username.dispose();
     _password.dispose();
     _description.dispose();
+    _workNote.dispose();
     super.dispose();
   }
 
@@ -121,7 +125,8 @@ class _RequestScreenState extends State<RequestScreen> {
       _description.clear();
       _photo = null;
     });
-    if (_api.role == 'requester') { await _loadReferences(); await _loadInbox(); }
+    if (_api.role == 'requester') await _loadReferences();
+    await _loadInbox();
   });
 
   Future<void> _loadReferences() async {
@@ -151,6 +156,11 @@ class _RequestScreenState extends State<RequestScreen> {
   Future<void> _pickPhoto() => _perform(() async {
     final image = await ImagePicker().pickImage(source: ImageSource.gallery);
     if (mounted && image != null) setState(() => _photo = image);
+  });
+
+  Future<void> _pickCompletionPhoto() => _perform(() async {
+    final image = await ImagePicker().pickImage(source: ImageSource.gallery);
+    if (mounted && image != null) setState(() => _completionPhoto = image);
   });
 
   Future<void> _submit() => _perform(() async {
@@ -250,10 +260,21 @@ class _RequestScreenState extends State<RequestScreen> {
                 ],
               ),
             )
+          else if (_api.role == 'technician') ...[
+            Text('Technician tasks', style: Theme.of(context).textTheme.titleLarge),
+            if (_requests.isEmpty) const Text('No assigned tasks.') else ..._requests.map((item) => ListTile(title: Text(item.reference), subtitle: Text(item.description), trailing: Text(item.status), onTap: () => setState(() => _selectedTask = item))),
+            if (_selectedTask != null) ...[
+              const Divider(), Text('Selected: ${_selectedTask!.reference}'),
+              FilledButton(onPressed: _busy ? null : () => _perform(() async { await _api.startRequest(_selectedTask!.id); await _loadInbox(); }), child: const Text('Start work')),
+              TextField(controller: _workNote, maxLines: 3, decoration: const InputDecoration(labelText: 'Work note')),
+              OutlinedButton(onPressed: _busy ? null : _pickCompletionPhoto, child: const Text('Choose completion photo')),
+              if (_completionPhoto != null) Text(_completionPhoto!.name),
+              FilledButton(onPressed: _busy || _completionPhoto == null ? null : () => _perform(() async { await _api.completeRequest(_selectedTask!.id, _workNote.text.trim(), _completionPhoto!); await _loadInbox(); }), child: const Text('Complete task')),
+            ],
+          ]
           else if (_api.role != 'requester') ...[
-            Text('${_api.role == 'technician' ? 'Technician' : 'Administrator'} workspace', style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 8),
-            const Text('Your shared Fixora session is active. Role-specific work screens are added in the next mobile phase.'),
+            Text('Administrator workspace', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 8), const Text('Use the Fixora web operations dashboard for administrator actions.'),
           ]
           else if (_reference != null) ...[
             const Text('Request submitted'),

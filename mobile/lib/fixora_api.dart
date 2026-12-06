@@ -212,6 +212,20 @@ class FixoraApi {
 
   Future<void> acknowledge(int id) async { _read(await http.post(_url('requests/$id/acknowledge/'), headers: _headers).timeout(_timeout)); }
 
+  Future<void> startRequest(int id) async { _read(await http.post(_url('requests/$id/start/'), headers: _headers).timeout(_timeout)); }
+
+  Future<void> addProgress(int id, String note) async {
+    _read(await http.post(_url('requests/$id/updates/'), headers: {..._headers, 'Content-Type': 'application/json'}, body: jsonEncode({'note': note})).timeout(_timeout));
+  }
+
+  Future<void> completeRequest(int id, String note, XFile photo) async {
+    final request = http.MultipartRequest('POST', _url('requests/$id/complete/'))
+      ..headers.addAll(_headers)
+      ..fields['note'] = note
+      ..files.add(await http.MultipartFile.fromPath('photo', photo.path));
+    _read(await request.send().then(http.Response.fromStream).timeout(_timeout));
+  }
+
   Future<List<NotificationItem>> notifications() async {
     final result = _read(await http.get(_url('notifications/'), headers: _headers).timeout(_timeout));
     return (result['results'] as List).map((item) => NotificationItem.fromJson(item as Map<String, dynamic>)).toList();
