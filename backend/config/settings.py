@@ -88,11 +88,20 @@ CSRF_COOKIE_SECURE = not DEBUG
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': ['accounts.tokens.MobileTokenAuthentication'],
     'DEFAULT_PERMISSION_CLASSES': ['rest_framework.permissions.IsAuthenticated'],
+    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
     'DEFAULT_THROTTLE_RATES': {
         'mobile_login': '10/min',
         'mobile_refresh': '60/min',
         'mobile_logout': '60/min',
     },
+}
+
+SPECTACULAR_SETTINGS = {
+    'TITLE': 'Fixora Maintenance API',
+    'DESCRIPTION': 'Authenticated campus maintenance requests, workflow and evidence API.',
+    'VERSION': '1.0.0',
+    'SERVE_INCLUDE_SCHEMA': False,
+    'SECURITY': [{'bearerAuth': []}],
 }
 
 

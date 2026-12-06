@@ -29,6 +29,7 @@ Updated 2026-12-07. Phases 0–7 are complete. Phases 8–16 remain pending.
 - [x] Verify the uploaded photo exists in private media and the initial status history is persisted.
 - [x] Implement and test the Phase 7 maintenance lifecycle: review, priority, assignment, technician work updates, completion evidence, requester acknowledgment and closure.
 - [x] Add the Phase 8 administrator operations dashboard, request detail/history/audit screens, dispatch controls, searchable status queries and reporting view.
+- [x] Publish the Phase 9 OpenAPI schema and Swagger UI, add a runnable Postman collection, and verify unauthenticated, documentation and schema contract behavior.
 
 P00 and P01 passed document review and approval. Phase 2 verified a clean dependency install, Django startup against temporary PostgreSQL and the Flutter starter. Phase 3 completed A16. Initial migrations ran on the dedicated PostgreSQL 19 database and again on the fresh Django test database. A second local migrate found no pending changes, the migration drift check passed, and a query after restart verified three synthetic users, one building, two rooms and two categories. All 12 PostgreSQL tests passed after correcting an assertion to inspect the notification uniqueness constraint separately from indexes. A01–A15 remain scheduled for their owning phases.
 
@@ -38,4 +39,4 @@ The Phase 2 commit `d690558` was verified on `origin/develop` in [the private Gi
 
 Phase 4 verified A01 for the available routes and record-scoping queries. Phase 5 verified A02 with 31 passing PostgreSQL tests. Phase 6 backend verification passed on a fresh PostgreSQL cluster with 36 tests and migration drift checks. Flutter analysis and widget tests passed. On 2026-12-07, the physical Android device submitted reference `2dc3d3c2-0b1f-46fd-a2b4-578027503d45` through DRF. PostgreSQL contains the Submitted request for `phone-requester`, one normalized JPEG attachment in private media, and the initial Submitted status history. The request is available through the Django admin queryset.
 
-The dedicated local PostgreSQL cluster is running for development. The first live transaction is complete. Phase 8 is complete: administrator-only responsive operations screens provide database-backed status counts, request search/filtering, review/priority/assignment/closure controls, history and audit inspection, workload totals and turnaround reporting. The backend suite passes 42 tests. Phase 9 is next.
+The dedicated local PostgreSQL cluster is running for development. The first live transaction is complete. Phase 9 is complete: the DRF contract is published at `/api/v1/schema/` and `/api/v1/docs/`, with a Postman collection and contract tests. The backend suite passes 45 tests. Phase 10 is next.

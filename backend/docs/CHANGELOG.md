@@ -6,6 +6,11 @@
 - Added web controls for review, priority, technician assignment and closure through shared workflow services.
 - Added status history, audit trail, active workload and turnaround reporting views.
 
+## Phase 9
+
+- Added OpenAPI schema and Swagger UI routes for the versioned API.
+- Added a Postman collection and contract tests for schema, docs and authentication outcomes.
+
 ## 2026-12-07 — Phase 6 live transaction verified
 
 - Verified a physical Android submission through DRF and PostgreSQL.

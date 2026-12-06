@@ -17,6 +17,7 @@ Including another URLconf
 from django.contrib import admin
 from django.contrib.auth.views import LogoutView
 from django.urls import include, path
+from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from rest_framework.routers import SimpleRouter
 
 from accounts.api import MobileLoginView, MobileLogoutView, MobileProfileView, MobileRefreshView
@@ -33,6 +34,8 @@ directory_router.register('users', TechnicianViewSet, basename='technician')
 directory_router.register('requests', RequestViewSet, basename='request')
 
 urlpatterns = [
+    path('api/v1/schema/', SpectacularAPIView.as_view(), name='schema'),
+    path('api/v1/docs/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),
     path('operations/', dashboard, name='operations-dashboard'),
     path('operations/reports/', reports, name='operations-reports'),
     path('operations/requests/<int:pk>/', request_detail, name='operations-request-detail'),

@@ -1,4 +1,6 @@
-# Draft API contract
+# API contract
+
+The runnable OpenAPI document is available at `/api/v1/schema/?format=json` and the interactive Swagger UI at `/api/v1/docs/`. The importable Postman collection is `docs/fixora-api.postman_collection.json`.
 
 Base path is `/api/v1/`. Endpoints use DRF. Roles are R requester, A maintenance administrator, T assigned technician. Record scope in [SOFTWARE_REQUIREMENTS.md](SOFTWARE_REQUIREMENTS.md) applies before pagination and to nested objects.
 

@@ -1,0 +1,10 @@
+{
+  "info": {"name": "Fixora API v1", "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+  "variable": [{"key": "baseUrl", "value": "http://127.0.0.1:8126/api/v1"}, {"key": "access", "value": ""}],
+  "item": [
+    {"name": "Login", "request": {"method": "POST", "header": [{"key": "Content-Type", "value": "application/json"}], "body": {"mode": "raw", "raw": "{\n  \"username\": \"requester\",\n  \"password\": \"change-me\"\n}"}, "url": "{{baseUrl}}/auth/login/"}},
+    {"name": "List requests", "request": {"method": "GET", "header": [{"key": "Authorization", "value": "Bearer {{access}}"}], "url": "{{baseUrl}}/requests/"}},
+    {"name": "Submit request", "request": {"method": "POST", "header": [{"key": "Authorization", "value": "Bearer {{access}}"}], "body": {"mode": "formdata", "formdata": [{"key": "room", "value": "1", "type": "text"}, {"key": "category", "value": "1", "type": "text"}, {"key": "description", "value": "Demo issue", "type": "text"}, {"key": "photo", "type": "file", "src": ""}]}, "url": "{{baseUrl}}/requests/"}},
+    {"name": "OpenAPI schema", "request": {"method": "GET", "url": "{{baseUrl}}/schema/"}}
+  ]
+}
