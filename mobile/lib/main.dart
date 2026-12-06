@@ -39,6 +39,8 @@ class _RequestScreenState extends State<RequestScreen> {
   List<ReferenceOption> _buildings = [];
   List<ReferenceOption> _rooms = [];
   List<ReferenceOption> _categories = [];
+  List<RequestSummary> _requests = [];
+  List<NotificationItem> _notifications = [];
   int? _building;
   int? _room;
   int? _category;
@@ -55,6 +57,12 @@ class _RequestScreenState extends State<RequestScreen> {
     if (!mounted || !restored) return;
     setState(() => _signedIn = true);
     if (_api.role == 'requester') await _loadReferences();
+    if (_api.role == 'requester') await _loadInbox();
+  }
+
+  Future<void> _loadInbox() async {
+    final results = await Future.wait([_api.requests(), _api.notifications()]);
+    if (mounted) setState(() { _requests = results[0] as List<RequestSummary>; _notifications = results[1] as List<NotificationItem>; });
   }
 
   @override
@@ -113,7 +121,7 @@ class _RequestScreenState extends State<RequestScreen> {
       _description.clear();
       _photo = null;
     });
-    if (_api.role == 'requester') await _loadReferences();
+    if (_api.role == 'requester') { await _loadReferences(); await _loadInbox(); }
   });
 
   Future<void> _loadReferences() async {
@@ -323,6 +331,14 @@ class _RequestScreenState extends State<RequestScreen> {
                 ],
               ),
             ),
+          if (_signedIn && _api.role == 'requester') ...[
+            const Divider(height: 32),
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text('My requests', style: Theme.of(context).textTheme.titleLarge), IconButton(onPressed: _busy ? null : () => _perform(_loadInbox), icon: const Icon(Icons.refresh))]),
+            if (_requests.isEmpty) const Text('No requests yet.') else ..._requests.map((item) => ListTile(title: Text(item.reference), subtitle: Text(item.description), trailing: Text(item.status))),
+            const SizedBox(height: 12),
+            Text('Notifications', style: Theme.of(context).textTheme.titleLarge),
+            if (_notifications.isEmpty) const Text('No notifications.') else ..._notifications.map((item) => ListTile(title: Text(item.kind), subtitle: Text(item.reference), leading: Icon(item.read ? Icons.notifications_none : Icons.notifications_active))),
+          ],
         ],
       ),
     ),

@@ -17,6 +17,11 @@
 - Added shared role state and role-aware workspace routing foundation.
 - Added the secure-storage dependency and retained loading, timeout, offline and API error states.
 
+## Phase 11
+
+- Added requester request and notification inbox support to the Flutter client.
+- Added authenticated, recipient-scoped notification list and read endpoints.
+
 ## 2026-12-07 — Phase 6 live transaction verified
 
 - Verified a physical Android submission through DRF and PostgreSQL.

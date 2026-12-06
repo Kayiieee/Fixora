@@ -22,6 +22,24 @@ class ReferenceOption {
   final String name;
 }
 
+class RequestSummary {
+  const RequestSummary({required this.id, required this.reference, required this.status, required this.description});
+  factory RequestSummary.fromJson(Map<String, dynamic> json) => RequestSummary(id: json['id'] as int, reference: json['reference'] as String, status: json['status'] as String, description: json['description'] as String);
+  final int id;
+  final String reference;
+  final String status;
+  final String description;
+}
+
+class NotificationItem {
+  const NotificationItem({required this.id, required this.kind, required this.reference, required this.read});
+  factory NotificationItem.fromJson(Map<String, dynamic> json) => NotificationItem(id: json['id'] as int, kind: json['kind'] as String, reference: json['reference'] as String, read: json['read_at'] != null);
+  final int id;
+  final String kind;
+  final String reference;
+  final bool read;
+}
+
 class FixoraApi {
   static const _baseUrl = String.fromEnvironment(
     'FIXORA_API_URL',
@@ -184,4 +202,22 @@ class FixoraApi {
         .timeout(_timeout);
     return _read(response)['reference'] as String;
   }
+
+  Future<List<RequestSummary>> requests() async {
+    final result = _read(await http.get(_url('requests/'), headers: _headers).timeout(_timeout));
+    return (result['results'] as List).map((item) => RequestSummary.fromJson(item as Map<String, dynamic>)).toList();
+  }
+
+  Future<Map<String, dynamic>> history(int id) async => _read(await http.get(_url('requests/$id/history/'), headers: _headers).timeout(_timeout));
+
+  Future<void> acknowledge(int id) async { _read(await http.post(_url('requests/$id/acknowledge/'), headers: _headers).timeout(_timeout)); }
+
+  Future<List<NotificationItem>> notifications() async {
+    final result = _read(await http.get(_url('notifications/'), headers: _headers).timeout(_timeout));
+    return (result['results'] as List).map((item) => NotificationItem.fromJson(item as Map<String, dynamic>)).toList();
+  }
+
+  Future<void> markNotificationRead(int id) async { _read(await http.post(_url('notifications/$id/read/'), headers: _headers).timeout(_timeout)); }
+
+  Future<Map<String, dynamic>> profile() async => _read(await http.get(_url('me/'), headers: _headers).timeout(_timeout));
 }

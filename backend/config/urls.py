@@ -26,12 +26,14 @@ from accounts.views import AdministratorLoginView, administrator_profile
 from facilities.api import BuildingViewSet, CategoryViewSet, RoomViewSet
 from maintenance.api import RequestViewSet
 from maintenance.views import dashboard, reports, request_detail
+from notifications.api import NotificationViewSet
 
 directory_router = SimpleRouter()
 directory_router.register('buildings', BuildingViewSet, basename='building')
 directory_router.register('categories', CategoryViewSet, basename='category')
 directory_router.register('users', TechnicianViewSet, basename='technician')
 directory_router.register('requests', RequestViewSet, basename='request')
+directory_router.register('notifications', NotificationViewSet, basename='notification')
 
 urlpatterns = [
     path('api/v1/schema/', SpectacularAPIView.as_view(), name='schema'),
