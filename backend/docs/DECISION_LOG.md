@@ -16,5 +16,6 @@
 | D12 | Adopted for Phase 3 | Keep the local PostgreSQL cluster and credentials ignored. Seed password-disabled synthetic users in development. Restrict workflow records to inspection through the built-in admin. |
 | D13 | Adopted for Phase 5 | Directory deletion deactivates records. Room buildings and technician usernames stay fixed after creation. The Phase 5 user directory is limited to technician accounts without system privileges. |
 | D14 | Adopted for Phase 6 | Request photos are normalized to JPEG, stripped of metadata and stored under private media paths. Request edits are limited to the owner while Submitted. The live physical Android transaction passed on 2026-12-07. |
+| D15 | Adopted for Phase 7 | Expose explicit lifecycle actions instead of allowing arbitrary status writes. Enforce one active technician assignment, require a completion note and after photo, require requester acknowledgment before closure, and record audit/history/notification side effects atomically. |
 
 See [project analysis](PROJECT_ANALYSIS.md) for the approval questions.

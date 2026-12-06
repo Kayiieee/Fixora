@@ -1,6 +1,6 @@
 # Project progress
 
-Updated 2026-12-07. Phases 0–6 are complete. Phase 7 is next. Phases 8–16 remain pending.
+Updated 2026-12-07. Phases 0–7 are complete. Phases 8–16 remain pending.
 
 - [x] Inspect workspace, Git configuration and capstone brief.
 - [x] Define roles, scope, workflow, risks and open decisions.
@@ -27,6 +27,7 @@ Updated 2026-12-07. Phases 0–6 are complete. Phase 7 is next. Phases 8–16 re
 - [x] Verify fresh PostgreSQL migrations, 36 backend tests, Flutter analysis and widget tests.
 - [x] Complete a live physical Android submission through DRF and verify the record in PostgreSQL and Django admin.
 - [x] Verify the uploaded photo exists in private media and the initial status history is persisted.
+- [x] Implement and test the Phase 7 maintenance lifecycle: review, priority, assignment, technician work updates, completion evidence, requester acknowledgment and closure.
 
 P00 and P01 passed document review and approval. Phase 2 verified a clean dependency install, Django startup against temporary PostgreSQL and the Flutter starter. Phase 3 completed A16. Initial migrations ran on the dedicated PostgreSQL 19 database and again on the fresh Django test database. A second local migrate found no pending changes, the migration drift check passed, and a query after restart verified three synthetic users, one building, two rooms and two categories. All 12 PostgreSQL tests passed after correcting an assertion to inspect the notification uniqueness constraint separately from indexes. A01–A15 remain scheduled for their owning phases.
 
@@ -36,4 +37,4 @@ The Phase 2 commit `d690558` was verified on `origin/develop` in [the private Gi
 
 Phase 4 verified A01 for the available routes and record-scoping queries. Phase 5 verified A02 with 31 passing PostgreSQL tests. Phase 6 backend verification passed on a fresh PostgreSQL cluster with 36 tests and migration drift checks. Flutter analysis and widget tests passed. On 2026-12-07, the physical Android device submitted reference `2dc3d3c2-0b1f-46fd-a2b4-578027503d45` through DRF. PostgreSQL contains the Submitted request for `phone-requester`, one normalized JPEG attachment in private media, and the initial Submitted status history. The request is available through the Django admin queryset.
 
-The dedicated local PostgreSQL cluster is running for development. The first live transaction is complete. Phase 7 adds review, assignment, technician progress, completion evidence, requester acknowledgment and closure.
+The dedicated local PostgreSQL cluster is running for development. The first live transaction is complete. Phase 7 is complete: lifecycle actions are role-restricted and transactionally enforced, with one active assignment, required completion evidence, audit events and status notifications. The backend suite passes 39 tests. Phase 8 is next.

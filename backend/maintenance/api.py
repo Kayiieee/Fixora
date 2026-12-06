@@ -12,15 +12,33 @@ from config.api import ReferencePagination
 
 from .access import visible_requests
 from .evidence import evidence_storage, prepare_photo
-from .models import Attachment, ServiceRequest, StatusHistory
+from .models import Attachment, Priority, ServiceRequest, StatusHistory
 from .submission import edit_request, submit_request
+from .workflow import (
+    acknowledge_request, add_update, assign_request, close_request,
+    complete_request, review_request, set_priority, start_request,
+)
 
 
 class RequestAccess(permissions.BasePermission):
     def has_permission(self, request, view):
         if request.method in permissions.SAFE_METHODS:
             return has_role(request.user, Role.REQUESTER, Role.TECHNICIAN, Role.ADMINISTRATOR)
-        return has_role(request.user, Role.REQUESTER)
+        if view.action in ("create", "update", "partial_update"):
+            return has_role(request.user, Role.REQUESTER)
+        return has_role(request.user, Role.REQUESTER, Role.TECHNICIAN, Role.ADMINISTRATOR)
+
+
+class PriorityActionSerializer(serializers.Serializer):
+    priority = serializers.ChoiceField(choices=Priority.choices)
+
+
+class AssignmentActionSerializer(serializers.Serializer):
+    technician = serializers.IntegerField(min_value=1)
+
+
+class UpdateActionSerializer(serializers.Serializer):
+    note = serializers.CharField(max_length=4000, allow_blank=False)
 
 
 class RequestSerializer(serializers.ModelSerializer):
@@ -100,6 +118,71 @@ class RequestViewSet(
         if self.action == "create":
             return RequestSubmissionSerializer
         return super().get_serializer_class()
+
+    def _action_response(self, item):
+        return Response(RequestSerializer(item, context=self.get_serializer_context()).data)
+
+    @action(detail=True, methods=["post"])
+    def review(self, request, pk=None):
+        if not has_role(request.user, Role.ADMINISTRATOR):
+            return Response({"detail": "Administrator access required."}, status=403)
+        return self._action_response(review_request(request_id=self.get_object().pk, actor=request.user))
+
+    @action(detail=True, methods=["patch"])
+    def priority(self, request, pk=None):
+        if not has_role(request.user, Role.ADMINISTRATOR):
+            return Response({"detail": "Administrator access required."}, status=403)
+        serializer = PriorityActionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return self._action_response(set_priority(request_id=self.get_object().pk, actor=request.user, priority=serializer.validated_data["priority"]))
+
+    @action(detail=True, methods=["post"])
+    def assignments(self, request, pk=None):
+        if not has_role(request.user, Role.ADMINISTRATOR):
+            return Response({"detail": "Administrator access required."}, status=403)
+        serializer = AssignmentActionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        assignment = assign_request(request_id=self.get_object().pk, actor=request.user, technician_id=serializer.validated_data["technician"])
+        return self._action_response(assignment.request)
+
+    @action(detail=True, methods=["post"])
+    def start(self, request, pk=None):
+        if not has_role(request.user, Role.TECHNICIAN):
+            return Response({"detail": "Technician access required."}, status=403)
+        return self._action_response(start_request(request_id=self.get_object().pk, actor=request.user))
+
+    @action(detail=True, methods=["post"])
+    def updates(self, request, pk=None):
+        if not has_role(request.user, Role.TECHNICIAN):
+            return Response({"detail": "Technician access required."}, status=403)
+        serializer = UpdateActionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        update = add_update(request_id=self.get_object().pk, actor=request.user, note=serializer.validated_data["note"])
+        return Response({"id": update.pk, "kind": update.kind, "note": update.note}, status=201)
+
+    @action(detail=True, methods=["post"], parser_classes=[MultiPartParser, FormParser])
+    def complete(self, request, pk=None):
+        if not has_role(request.user, Role.TECHNICIAN):
+            return Response({"detail": "Technician access required."}, status=403)
+        note = str(request.data.get("note", "")).strip()
+        photo = request.FILES.get("photo")
+        if not note:
+            raise serializers.ValidationError({"note": "This field is required."})
+        if photo is None:
+            raise serializers.ValidationError({"photo": "Completion evidence is required."})
+        return self._action_response(complete_request(request_id=self.get_object().pk, actor=request.user, note=note, photo=prepare_photo(photo)))
+
+    @action(detail=True, methods=["post"])
+    def acknowledge(self, request, pk=None):
+        if not has_role(request.user, Role.REQUESTER):
+            return Response({"detail": "Requester access required."}, status=403)
+        return self._action_response(acknowledge_request(request_id=self.get_object().pk, actor=request.user))
+
+    @action(detail=True, methods=["post"])
+    def close(self, request, pk=None):
+        if not has_role(request.user, Role.ADMINISTRATOR):
+            return Response({"detail": "Administrator access required."}, status=403)
+        return self._action_response(close_request(request_id=self.get_object().pk, actor=request.user))
 
     @action(detail=True, methods=["get"])
     def attachments(self, request, pk=None):
