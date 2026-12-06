@@ -22,7 +22,7 @@ from rest_framework.routers import SimpleRouter
 
 from accounts.api import MobileLoginView, MobileLogoutView, MobileProfileView, MobileRefreshView
 from accounts.technicians import TechnicianViewSet
-from accounts.views import AdministratorLoginView, administrator_profile
+from accounts.views import AdministratorLoginView, administrator_profile, application_home
 from facilities.api import BuildingViewSet, CategoryViewSet, RoomViewSet
 from maintenance.api import RequestViewSet
 from maintenance.views import dashboard, reports, request_detail
@@ -37,6 +37,7 @@ directory_router.register('requests', RequestViewSet, basename='request')
 directory_router.register('notifications', NotificationViewSet, basename='notification')
 
 urlpatterns = [
+    path('', application_home, name='application-home'),
     path('api/v1/reports/pending/', PendingReportView.as_view(), name='report-pending'),
     path('api/v1/reports/completed/', CompletedReportView.as_view(), name='report-completed'),
     path('api/v1/reports/workload/', WorkloadReportView.as_view(), name='report-workload'),

@@ -11,6 +11,12 @@ from .models import Role, User
 from .permissions import has_role
 
 
+def application_home(request):
+    if request.user.is_authenticated and has_role(request.user, Role.ADMINISTRATOR):
+        return redirect("operations-dashboard")
+    return redirect("administrator_login")
+
+
 class AdministratorLoginForm(AuthenticationForm):
     def confirm_login_allowed(self, user):
         super().confirm_login_allowed(user)
@@ -21,6 +27,7 @@ class AdministratorLoginForm(AuthenticationForm):
 class AdministratorLoginView(LoginView):
     template_name = "accounts/login.html"
     authentication_form = AdministratorLoginForm
+    next_page = "operations-dashboard"
 
 
 class ProfileForm(ModelForm):
