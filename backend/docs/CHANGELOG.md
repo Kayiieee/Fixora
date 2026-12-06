@@ -11,6 +11,12 @@
 - Added OpenAPI schema and Swagger UI routes for the versioned API.
 - Added a Postman collection and contract tests for schema, docs and authentication outcomes.
 
+## Phase 10
+
+- Added Flutter secure credential storage and session restoration.
+- Added shared role state and role-aware workspace routing foundation.
+- Added the secure-storage dependency and retained loading, timeout, offline and API error states.
+
 ## 2026-12-07 — Phase 6 live transaction verified
 
 - Verified a physical Android submission through DRF and PostgreSQL.

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 class ApiError implements Exception {
   const ApiError(this.message, [this.status]);
@@ -30,6 +31,27 @@ class FixoraApi {
 
   String? _access;
   String? _refresh;
+  String? _role;
+  static const _storage = FlutterSecureStorage();
+
+  String? get role => _role;
+  bool get signedIn => _access != null;
+
+  Future<bool> restoreSession() async {
+    _access = await _storage.read(key: 'fixora.access');
+    _refresh = await _storage.read(key: 'fixora.refresh');
+    _role = await _storage.read(key: 'fixora.role');
+    if (_access == null || _refresh == null || _role == null) {
+      await clearSession();
+      return false;
+    }
+    return true;
+  }
+
+  Future<void> clearSession() async {
+    _access = _refresh = _role = null;
+    await _storage.deleteAll();
+  }
 
   Uri _url(String path) {
     final uri = Uri.parse(_baseUrl);
@@ -84,12 +106,16 @@ class FixoraApi {
         )
         .timeout(_timeout);
     final result = _read(response);
-    if ((result['profile'] as Map)['role'] != 'requester') {
+    _role = (result['profile'] as Map)['role'] as String?;
+    if (_role == null) {
       await _revoke(result['refresh'] as String);
-      throw const ApiError('Sign in with a requester account.');
+      throw const ApiError('The server did not return a valid account role.');
     }
     _access = result['access'] as String;
     _refresh = result['refresh'] as String;
+    await _storage.write(key: 'fixora.access', value: _access);
+    await _storage.write(key: 'fixora.refresh', value: _refresh);
+    await _storage.write(key: 'fixora.role', value: _role);
   }
 
   Future<void> _revoke(String token) async {
@@ -108,8 +134,7 @@ class FixoraApi {
 
   Future<void> signOut() async {
     final token = _refresh;
-    _access = null;
-    _refresh = null;
+    await clearSession();
     if (token != null) await _revoke(token);
   }
 

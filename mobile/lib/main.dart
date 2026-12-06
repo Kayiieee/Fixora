@@ -45,6 +45,19 @@ class _RequestScreenState extends State<RequestScreen> {
   XFile? _photo;
 
   @override
+  void initState() {
+    super.initState();
+    _restoreSession();
+  }
+
+  Future<void> _restoreSession() async {
+    final restored = await _api.restoreSession();
+    if (!mounted || !restored) return;
+    setState(() => _signedIn = true);
+    if (_api.role == 'requester') await _loadReferences();
+  }
+
+  @override
   void dispose() {
     _username.dispose();
     _password.dispose();
@@ -100,7 +113,7 @@ class _RequestScreenState extends State<RequestScreen> {
       _description.clear();
       _photo = null;
     });
-    await _loadReferences();
+    if (_api.role == 'requester') await _loadReferences();
   });
 
   Future<void> _loadReferences() async {
@@ -229,6 +242,11 @@ class _RequestScreenState extends State<RequestScreen> {
                 ],
               ),
             )
+          else if (_api.role != 'requester') ...[
+            Text('${_api.role == 'technician' ? 'Technician' : 'Administrator'} workspace', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 8),
+            const Text('Your shared Fixora session is active. Role-specific work screens are added in the next mobile phase.'),
+          ]
           else if (_reference != null) ...[
             const Text('Request submitted'),
             const SizedBox(height: 8),

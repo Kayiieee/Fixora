@@ -19,5 +19,6 @@
 | D15 | Adopted for Phase 7 | Expose explicit lifecycle actions instead of allowing arbitrary status writes. Enforce one active technician assignment, require a completion note and after photo, require requester acknowledgment before closure, and record audit/history/notification side effects atomically. |
 | D16 | Adopted for Phase 8 | Provide a separate administrator operations surface over session-authenticated web views. Dashboard counts and reports query live records; request detail reuses workflow services so web actions retain the same authorization and transaction rules. |
 | D17 | Adopted for Phase 9 | Publish the versioned DRF contract through drf-spectacular at `/api/v1/schema/` and `/api/v1/docs/`, and keep a Postman collection parameterized by base URL and bearer token. |
+| D18 | Adopted for Phase 10 | Store mobile access and refresh credentials only in platform secure storage, restore them on startup, and route by the server-provided role. Keep the existing requester submission flow intact while technician and administrator mobile screens are delivered in later phases. |
 
 See [project analysis](PROJECT_ANALYSIS.md) for the approval questions.
