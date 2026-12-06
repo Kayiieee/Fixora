@@ -27,6 +27,11 @@
 - Added technician task list and role-specific mobile workspace.
 - Added start-work, progress note and completion evidence actions using shared workflow APIs.
 
+## Phase 13
+
+- Added administrator monitoring endpoints for pending, completed, workload, turnaround and audit reports.
+- Added live-record authorization and report cross-check tests.
+
 ## 2026-12-07 — Phase 6 live transaction verified
 
 - Verified a physical Android submission through DRF and PostgreSQL.

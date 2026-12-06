@@ -27,6 +27,7 @@ from facilities.api import BuildingViewSet, CategoryViewSet, RoomViewSet
 from maintenance.api import RequestViewSet
 from maintenance.views import dashboard, reports, request_detail
 from notifications.api import NotificationViewSet
+from maintenance.monitoring import CompletedReportView, PendingReportView, WorkloadReportView, TurnaroundReportView, AuditReportView
 
 directory_router = SimpleRouter()
 directory_router.register('buildings', BuildingViewSet, basename='building')
@@ -36,6 +37,11 @@ directory_router.register('requests', RequestViewSet, basename='request')
 directory_router.register('notifications', NotificationViewSet, basename='notification')
 
 urlpatterns = [
+    path('api/v1/reports/pending/', PendingReportView.as_view(), name='report-pending'),
+    path('api/v1/reports/completed/', CompletedReportView.as_view(), name='report-completed'),
+    path('api/v1/reports/workload/', WorkloadReportView.as_view(), name='report-workload'),
+    path('api/v1/reports/turnaround/', TurnaroundReportView.as_view(), name='report-turnaround'),
+    path('api/v1/audit/', AuditReportView.as_view(), name='audit-report'),
     path('api/v1/schema/', SpectacularAPIView.as_view(), name='schema'),
     path('api/v1/docs/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),
     path('operations/', dashboard, name='operations-dashboard'),
