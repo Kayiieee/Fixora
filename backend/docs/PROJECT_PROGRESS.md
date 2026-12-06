@@ -47,3 +47,5 @@ Phase 4 verified A01 for the available routes and record-scoping queries. Phase 
 The dedicated local PostgreSQL cluster is running for development. The first live transaction is complete. Phase 14 QA is complete: Django check passes, migration drift reports no changes, all 48 backend tests pass, Flutter analysis reports no issues, widget tests pass, and Gradle successfully produced `mobile/build/app/outputs/flutter-apk/app-debug.apk` after installing Android SDK platforms 34 and 35. Phase 15 is next.
 
 Physical Android device is the primary mobile verification target: `V2520`, ADB serial `10AFAB0P76002S9`, Android 16/API 36. Build the APK with `--dart-define=FIXORA_API_URL=http://192.168.254.100:8126/api/v1/` and keep Django bound to `0.0.0.0:8126` on the same Wi-Fi network. The rebuilt APK was installed and launched successfully on this device on 2026-12-07.
+
+For reliable USB testing, the current physical-device APK uses `--dart-define=FIXORA_API_URL=http://127.0.0.1:8126/api/v1/` with `adb reverse tcp:8126 tcp:8126`. Reapply the reverse rule after reconnecting the phone; the Django server must remain running on port 8126.
