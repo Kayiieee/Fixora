@@ -45,8 +45,11 @@ Base path is `/api/v1/`. Endpoints use DRF. Roles are R requester, A maintenance
 - A successful DELETE returns 204 and deactivates the record. PATCH `active=true` to reactivate reference records. Existing requests retain their links.
 - The administrator-only `users/` directory manages technician accounts. POST requires a username and initial password. PATCH supports display name, email, password and `is_active`. Technician role and platform privileges are server-controlled. Deactivation revokes the technician's mobile sessions and preserves assignments.
 
-## Planned request submission
+## Phase 6 request submission
 
-Example create as multipart fields `room=12`, `category=3`, `description=Ceiling light flickers`, and `photo=<file>`. A 201 JSON response includes `{"id":42,"reference":"FX-42","status":"submitted","room":12,"category":3}`. Reference format is illustrative.
+- Requesters submit multipart fields such as `room=12`, `category=3`, `description=Ceiling light flickers` and `photo=<file>`. The server derives the building from the room and returns HTTP 201 with a generated UUID reference and status `submitted`.
+- Evidence must be a single JPEG or PNG up to 5 MB and 16 megapixels. The server normalizes accepted files to JPEG and strips uploaded metadata.
+- PATCH accepts `room`, `category` and `description` for the owner while the request is Submitted. Server-managed fields are read-only. HTTP 409 indicates the request is past the editable stage.
+- GET `history/` returns the status timeline, and GET `attachments/` returns scoped evidence metadata. Evidence content is served through an authorized private route.
 
 List responses contain `count`, `next`, `previous` and `results`. Requests support authorized status/category/location/date filters and reference/description search where useful. Use 200 for read/update, 201 for create, 204 for successful no-content actions, 400 for validation, 401 for missing/invalid mobile credentials, 403 for known disallowed roles, 404 for inaccessible objects, 409 for incompatible workflow state, and 429 for throttling. Example 400 response is `{"code":"validation_error","message":"Check the submitted fields.","fields":{"photo":["Select an image."]}}`. Document malformed uploads, token errors, and permission behavior in OpenAPI. Phase 9 ships runnable API collection using environment variables for base URL and demo credentials, with representative valid and invalid outcomes.

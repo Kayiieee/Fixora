@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-07 — Phase 6 request submission
+
+- Added authenticated request submission, editing, pagination, status history and private photo evidence.
+- Added a requester Flutter form with sign-in, reference selection, gallery photo selection and submission confirmation.
+- Verified 36 backend tests, fresh PostgreSQL migrations, Flutter analysis and widget tests.
+
 ## 2026-12-01 — Phase 5 facility and technician management
 
 - Added paginated building, room, category and technician directory APIs.

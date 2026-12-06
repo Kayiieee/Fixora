@@ -1,0 +1,162 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart';
+
+class ApiError implements Exception {
+  const ApiError(this.message, [this.status]);
+  final String message;
+  final int? status;
+}
+
+class ReferenceOption {
+  const ReferenceOption(this.id, this.name);
+
+  ReferenceOption.fromJson(Map<String, dynamic> json)
+    : id = json['id'] as int,
+      name = '${json['code']} — ${json['name']}';
+
+  final int id;
+  final String name;
+}
+
+class FixoraApi {
+  static const _baseUrl = String.fromEnvironment(
+    'FIXORA_API_URL',
+    defaultValue: 'http://10.0.2.2:8000/api/v1/',
+  );
+  static const _timeout = Duration(seconds: 20);
+
+  String? _access;
+  String? _refresh;
+
+  Uri _url(String path) {
+    final uri = Uri.parse(_baseUrl);
+    if (kReleaseMode && uri.scheme != 'https') {
+      throw const ApiError('The release app needs an HTTPS server URL.');
+    }
+    return uri.resolve(path);
+  }
+
+  Map<String, String> get _headers => {
+    'Accept': 'application/json',
+    if (_access case final token?) 'Authorization': 'Bearer $token',
+  };
+
+  Map<String, dynamic> _read(http.Response response) {
+    if (response.statusCode == 204) return {};
+    final Object? json;
+    try {
+      json = jsonDecode(response.body);
+    } on FormatException {
+      throw const ApiError('The server returned an unexpected response.');
+    }
+    if (json is! Map<String, dynamic>) {
+      throw const ApiError('The server returned an unexpected response.');
+    }
+    if (response.statusCode >= 400) {
+      final message = json['detail'];
+      throw ApiError(
+        message is String
+            ? message
+            : json.entries
+                  .map(
+                    (item) =>
+                        '${item.key}: ${item.value is List ? (item.value as List).join(' ') : item.value}',
+                  )
+                  .join('\n'),
+        response.statusCode,
+      );
+    }
+    return json;
+  }
+
+  Future<void> signIn(String username, String password) async {
+    final response = await http
+        .post(
+          _url('auth/login/'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode({'username': username, 'password': password}),
+        )
+        .timeout(_timeout);
+    final result = _read(response);
+    if ((result['profile'] as Map)['role'] != 'requester') {
+      await _revoke(result['refresh'] as String);
+      throw const ApiError('Sign in with a requester account.');
+    }
+    _access = result['access'] as String;
+    _refresh = result['refresh'] as String;
+  }
+
+  Future<void> _revoke(String token) async {
+    final response = await http
+        .post(
+          _url('auth/logout/'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode({'refresh': token}),
+        )
+        .timeout(_timeout);
+    _read(response);
+  }
+
+  Future<void> signOut() async {
+    final token = _refresh;
+    _access = null;
+    _refresh = null;
+    if (token != null) await _revoke(token);
+  }
+
+  Future<List<ReferenceOption>> references(String path) async {
+    var page = 1;
+    final options = <ReferenceOption>[];
+    while (true) {
+      final response = await http
+          .get(
+            _url(
+              path,
+            ).replace(queryParameters: {'page': '$page', 'page_size': '100'}),
+            headers: _headers,
+          )
+          .timeout(_timeout);
+      final result = _read(response);
+      options.addAll(
+        (result['results'] as List).map(
+          (entry) => ReferenceOption.fromJson(entry as Map<String, dynamic>),
+        ),
+      );
+      if (result['next'] == null) return options;
+      page++;
+    }
+  }
+
+  Future<String> submit({
+    required int room,
+    required int category,
+    required String description,
+    required XFile photo,
+  }) async {
+    if (await photo.length() > 5 * 1024 * 1024) {
+      throw const ApiError('Choose a photo no larger than 5 MB.');
+    }
+    final request = http.MultipartRequest('POST', _url('requests/'))
+      ..headers.addAll(_headers)
+      ..fields.addAll({
+        'room': '$room',
+        'category': '$category',
+        'description': description,
+      })
+      ..files.add(await http.MultipartFile.fromPath('photo', photo.path));
+    final response = await request
+        .send()
+        .then(http.Response.fromStream)
+        .timeout(_timeout);
+    return _read(response)['reference'] as String;
+  }
+}

@@ -19,6 +19,7 @@ class ServiceRequestAdmin(InspectionAdmin):
     list_display = ("reference", "room", "status", "priority", "submitted_at")
     list_filter = ("status", "priority")
     list_select_related = ("room__building",)
+    search_fields = ("reference", "description", "requester__username")
 
 
 @admin.register(Attachment)

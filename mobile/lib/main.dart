@@ -1,122 +1,312 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
-void main() {
-  runApp(const MyApp());
+import 'fixora_api.dart';
+
+void main() => runApp(const FixoraApp());
+
+class FixoraApp extends StatelessWidget {
+  const FixoraApp({super.key});
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'Fixora',
+    theme: ThemeData(colorScheme: .fromSeed(seedColor: Colors.teal)),
+    home: const RequestScreen(),
+  );
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class RequestScreen extends StatefulWidget {
+  const RequestScreen({super.key});
 
-  // This widget is the root of your application.
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
-      ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
-    );
+  State<RequestScreen> createState() => _RequestScreenState();
+}
+
+class _RequestScreenState extends State<RequestScreen> {
+  final _api = FixoraApi();
+  final _form = GlobalKey<FormState>();
+  final _username = TextEditingController();
+  final _password = TextEditingController();
+  final _description = TextEditingController();
+  var _signedIn = false;
+  var _busy = false;
+  String? _error;
+  String? _reference;
+  List<ReferenceOption> _buildings = [];
+  List<ReferenceOption> _rooms = [];
+  List<ReferenceOption> _categories = [];
+  int? _building;
+  int? _room;
+  int? _category;
+  XFile? _photo;
+
+  @override
+  void dispose() {
+    _username.dispose();
+    _password.dispose();
+    _description.dispose();
+    super.dispose();
   }
-}
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
-
-  @override
-  State<MyHomePage> createState() => _MyHomePageState();
-}
-
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
-
-  void _incrementCounter() {
+  Future<void> _perform(Future<void> Function() action) async {
+    if (_busy) return;
     setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
+      _busy = true;
+      _error = null;
     });
+    try {
+      await action();
+    } on ApiError catch (error) {
+      if (mounted) {
+        setState(() {
+          if (error.status == 401) _signedIn = false;
+          _error = error.message;
+        });
+      }
+    } on TimeoutException {
+      if (mounted) {
+        setState(() => _error = 'The server took too long to respond.');
+      }
+    } on PlatformException {
+      if (mounted) {
+        setState(() => _error = 'Could not open the Android photo picker.');
+      }
+    } on Exception {
+      if (mounted) {
+        setState(
+          () => _error =
+              'Could not connect. Check the Fixora server and try again.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
-    return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-          ],
-        ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
-      ),
-    );
+  Future<void> _signIn() => _perform(() async {
+    if (!_form.currentState!.validate()) return;
+    await _api.signIn(_username.text.trim(), _password.text);
+    if (!mounted) return;
+    _password.clear();
+    setState(() {
+      _signedIn = true;
+      _reference = null;
+      _building = _room = _category = null;
+      _buildings = _rooms = _categories = [];
+      _description.clear();
+      _photo = null;
+    });
+    await _loadReferences();
+  });
+
+  Future<void> _loadReferences() async {
+    final results = await Future.wait([
+      _api.references('buildings/'),
+      _api.references('categories/'),
+    ]);
+    if (mounted) {
+      setState(() {
+        _buildings = results[0];
+        _categories = results[1];
+      });
+    }
   }
+
+  Future<void> _selectBuilding(int? id) => _perform(() async {
+    setState(() {
+      _building = id;
+      _room = null;
+      _rooms = [];
+    });
+    if (id == null) return;
+    final rooms = await _api.references('buildings/$id/rooms/');
+    if (mounted) setState(() => _rooms = rooms);
+  });
+
+  Future<void> _pickPhoto() => _perform(() async {
+    final image = await ImagePicker().pickImage(source: ImageSource.gallery);
+    if (mounted && image != null) setState(() => _photo = image);
+  });
+
+  Future<void> _submit() => _perform(() async {
+    if (!_form.currentState!.validate()) return;
+    final photo = _photo;
+    if (photo == null) throw const ApiError('Choose a photo of the issue.');
+    final reference = await _api.submit(
+      room: _room!,
+      category: _category!,
+      description: _description.text.trim(),
+      photo: photo,
+    );
+    if (!mounted) return;
+    setState(() => _reference = reference);
+  });
+
+  String? _requireText(String? text) =>
+      text == null || text.trim().isEmpty ? 'This field is required.' : null;
+
+  Widget _dropdown({
+    required Key key,
+    required String label,
+    required int? selected,
+    required List<ReferenceOption> options,
+    required ValueChanged<int?> onChanged,
+  }) => DropdownButtonFormField<int>(
+    key: key,
+    initialValue: selected,
+    isExpanded: true,
+    decoration: InputDecoration(labelText: label),
+    items: [
+      for (final option in options)
+        DropdownMenuItem(
+          value: option.id,
+          child: Text(option.name, overflow: TextOverflow.ellipsis),
+        ),
+    ],
+    onChanged: _busy || options.isEmpty ? null : onChanged,
+    validator: (_) =>
+        selected == null ? 'Select a ${label.toLowerCase()}.' : null,
+  );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Fixora'),
+      actions: [
+        if (_signedIn)
+          TextButton(
+            onPressed: _busy
+                ? null
+                : () => _perform(() async {
+                    setState(() => _signedIn = false);
+                    await _api.signOut();
+                  }),
+            child: const Text('Sign out'),
+          ),
+      ],
+    ),
+    body: SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          if (_busy) const LinearProgressIndicator(),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          if (!_signedIn)
+            Form(
+              key: _form,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextFormField(
+                    controller: _username,
+                    decoration: const InputDecoration(labelText: 'Username'),
+                    validator: _requireText,
+                    enabled: !_busy,
+                  ),
+                  TextFormField(
+                    controller: _password,
+                    obscureText: true,
+                    decoration: const InputDecoration(labelText: 'Password'),
+                    validator: _requireText,
+                    enabled: !_busy,
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: _busy ? null : _signIn,
+                    child: const Text('Sign in'),
+                  ),
+                ],
+              ),
+            )
+          else if (_reference != null) ...[
+            const Text('Request submitted'),
+            const SizedBox(height: 8),
+            SelectableText('Reference: $_reference'),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: () => setState(() {
+                _reference = null;
+                _description.clear();
+                _photo = null;
+              }),
+              child: const Text('New request'),
+            ),
+          ] else
+            Form(
+              key: _form,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'New maintenance request',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  _dropdown(
+                    key: const ValueKey('building'),
+                    label: 'Building',
+                    selected: _building,
+                    options: _buildings,
+                    onChanged: _selectBuilding,
+                  ),
+                  _dropdown(
+                    key: ValueKey(_building),
+                    label: 'Room',
+                    selected: _room,
+                    options: _rooms,
+                    onChanged: (id) => setState(() => _room = id),
+                  ),
+                  _dropdown(
+                    key: const ValueKey('category'),
+                    label: 'Category',
+                    selected: _category,
+                    options: _categories,
+                    onChanged: (id) => setState(() => _category = id),
+                  ),
+                  if (!_busy && (_buildings.isEmpty || _categories.isEmpty))
+                    TextButton(
+                      onPressed: () => _perform(_loadReferences),
+                      child: const Text('Reload choices'),
+                    ),
+                  if (!_busy && _building != null && _rooms.isEmpty)
+                    TextButton(
+                      onPressed: () => _selectBuilding(_building),
+                      child: const Text('Reload rooms'),
+                    ),
+                  TextFormField(
+                    controller: _description,
+                    maxLength: 2000,
+                    minLines: 2,
+                    maxLines: 4,
+                    decoration: const InputDecoration(labelText: 'Description'),
+                    validator: _requireText,
+                    enabled: !_busy,
+                  ),
+                  OutlinedButton(
+                    onPressed: _busy ? null : _pickPhoto,
+                    child: const Text('Choose photo'),
+                  ),
+                  if (_photo != null) Text(_photo!.name),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    onPressed: _busy ? null : _submit,
+                    child: const Text('Submit request'),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
 }

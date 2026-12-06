@@ -22,6 +22,7 @@ dist/
 *.sqlite3-*
 /.postgresql/
 /media/
+/private_media/
 /staticfiles/
 
 .dart_tool/

@@ -23,11 +23,13 @@ from accounts.api import MobileLoginView, MobileLogoutView, MobileProfileView, M
 from accounts.technicians import TechnicianViewSet
 from accounts.views import AdministratorLoginView, administrator_profile
 from facilities.api import BuildingViewSet, CategoryViewSet, RoomViewSet
+from maintenance.api import RequestViewSet
 
 directory_router = SimpleRouter()
 directory_router.register('buildings', BuildingViewSet, basename='building')
 directory_router.register('categories', CategoryViewSet, basename='category')
 directory_router.register('users', TechnicianViewSet, basename='technician')
+directory_router.register('requests', RequestViewSet, basename='request')
 
 urlpatterns = [
     path('admin/', admin.site.urls),
