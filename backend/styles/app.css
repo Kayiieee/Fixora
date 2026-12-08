@@ -1,0 +1,36 @@
+@import "tailwindcss" source(none);
+@source "../accounts/templates";
+@source "../maintenance/templates/maintenance";
+
+@layer base {
+    :focus-visible {
+        @apply outline-2 outline-offset-2 outline-teal-600;
+    }
+}
+
+@layer components {
+    .page-title { @apply text-3xl font-bold tracking-tight sm:text-4xl; }
+    .section-title { @apply text-lg font-bold tracking-tight; }
+    .panel { @apply rounded-2xl border border-slate-200 bg-white shadow-sm; }
+    .nav-item { @apply rounded-lg px-3 py-2 text-sm font-medium text-slate-300 hover:bg-slate-800 hover:text-white; }
+    .nav-item[aria-current] { @apply bg-teal-300/15 text-teal-200; }
+    .button, .button-secondary {
+        @apply inline-flex min-h-10 cursor-pointer items-center justify-center rounded-lg border px-4 py-2 text-sm font-semibold;
+    }
+    .button { @apply border-transparent bg-teal-700 text-white hover:bg-teal-800; }
+    .button-secondary { @apply border-slate-300 bg-white text-slate-800 hover:bg-slate-100; }
+    .control, .account-form input:not([type=hidden]) {
+        @apply min-h-10 min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-900;
+    }
+    .account-form input:not([type=hidden]) { @apply w-full; }
+    .account-form label { @apply mb-1 block text-sm font-semibold; }
+    .account-form .helptext { @apply mt-1 block text-xs text-slate-600; }
+    .account-form .errorlist { @apply rounded-lg bg-red-50 p-3 text-sm text-red-800; }
+    .text-link { @apply font-semibold text-teal-800 underline-offset-4 hover:underline; }
+    .data-table { @apply w-full text-left text-sm; }
+    .data-table th { @apply whitespace-nowrap bg-slate-50 text-xs font-semibold text-slate-600; }
+    .data-table th, .data-table td { @apply border-t border-slate-200 px-5 py-3; }
+    .data-table tbody tr:hover { @apply bg-slate-50; }
+    .event-list { @apply mt-3 divide-y divide-slate-200 text-sm; }
+    .event-list li { @apply space-y-1 py-3 wrap-anywhere; }
+}

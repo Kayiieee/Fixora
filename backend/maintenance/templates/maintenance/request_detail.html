@@ -1,1 +1,86 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Request {{ service_request.reference }}</title><style>body{font:16px system-ui;margin:0;background:#f4f7fb;color:#172033}main{max-width:900px;margin:auto;padding:24px}.panel{background:white;border-radius:10px;padding:18px;margin:14px 0;box-shadow:0 1px 4px #ccd}form{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}button,select{padding:8px;border:1px solid #b8c2d1;border-radius:6px}</style></head><body><main><p><a href="{% url 'operations-dashboard' %}">← Dashboard</a></p><h1>{{ service_request.reference }}</h1><div class="panel"><p><b>{{ service_request.get_status_display }}</b> · {{ service_request.get_priority_display }}</p><p>{{ service_request.description }}</p><p>{{ service_request.room.building.name }} / {{ service_request.room.name }} · {{ service_request.requester.username }}</p>{% if service_request.status == 'submitted' %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="review"><button>Move to review</button></form>{% endif %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="priority"><select name="priority">{% for value,label in priorities %}<option value="{{ value }}" {% if value == service_request.priority %}selected{% endif %}>{{ label }}</option>{% endfor %}</select><button>Save priority</button></form><form method="post">{% csrf_token %}<input type="hidden" name="action" value="assign"><select name="technician" required><option value="">Assign technician</option>{% for tech in technicians %}<option value="{{ tech.pk }}">{{ tech.get_full_name|default:tech.username }}</option>{% endfor %}</select><button>Assign</button></form>{% if service_request.status == 'completed' %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="close"><button>Close acknowledged request</button></form>{% endif %}</div><div class="panel"><h2>Status history</h2><ul>{% for event in service_request.status_history.all %}<li>{{ event.created_at|date:"Y-m-d H:i" }} — {{ event.from_status|default:"New" }} → {{ event.to_status }} ({{ event.actor.username }})</li>{% empty %}<li>No history recorded.</li>{% endfor %}</ul><h2>Audit trail</h2><ul>{% for event in service_request.audit_events.all %}<li>{{ event.created_at|date:"Y-m-d H:i" }} — {{ event.action }} by {{ event.actor.username }}</li>{% empty %}<li>No audit events recorded.</li>{% endfor %}</ul></div></main></body></html>
+{% extends "maintenance/base.html" %}
+{% block title %}Request {{ service_request.reference }}{% endblock %}
+{% block content %}
+<header>
+    <a class="text-link text-sm" href="{% url 'operations-dashboard' %}">&larr; Request queue</a>
+    <h1 class="page-title mt-3">{{ service_request.reference }}</h1>
+</header>
+<div class="grid items-start gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(18rem,2fr)]">
+    <section class="panel space-y-5 p-5 sm:p-6" aria-labelledby="details-heading">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="details-heading" class="section-title">Request details</h2>
+            {% include "maintenance/status_badge.html" with status=service_request.status label=service_request.get_status_display only %}
+        </div>
+        <p class="wrap-anywhere text-sm leading-6 whitespace-pre-wrap">{{ service_request.description }}</p>
+        <dl class="grid gap-4 border-t border-slate-200 pt-4 text-sm sm:grid-cols-2">
+            <div><dt class="font-semibold">Location</dt><dd class="mt-1 text-slate-600">{{ service_request.room.building.name }} / {{ service_request.room.name }}</dd></div>
+            <div><dt class="font-semibold">Requester</dt><dd class="mt-1 wrap-anywhere text-slate-600">{{ service_request.requester.username }}</dd></div>
+            <div><dt class="font-semibold">Priority</dt><dd class="mt-1 text-slate-600">{{ service_request.get_priority_display }}</dd></div>
+        </dl>
+    </section>
+    <section class="panel space-y-4 p-5 sm:p-6" aria-labelledby="actions-heading">
+        <h2 id="actions-heading" class="section-title">Manage request</h2>
+        {% if service_request.status == 'submitted' %}
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="review">
+            <button class="button w-full">Move to review</button>
+        </form>
+        {% endif %}
+        <form method="post" class="space-y-2">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="priority">
+            <label for="priority" class="block text-sm font-semibold">Priority</label>
+            <select id="priority" name="priority" class="control w-full">
+                {% for value,label in priorities %}
+                <option value="{{ value }}" {% if value == service_request.priority %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            <button class="button-secondary w-full">Save priority</button>
+        </form>
+        <form method="post" class="space-y-2">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="assign">
+            <label for="technician" class="block text-sm font-semibold">Technician</label>
+            <select id="technician" name="technician" class="control w-full" required>
+                <option value="">Select a technician</option>
+                {% for tech in technicians %}
+                <option value="{{ tech.pk }}">{{ tech.get_full_name|default:tech.username }}</option>
+                {% endfor %}
+            </select>
+            <button class="button-secondary w-full">Assign</button>
+        </form>
+        {% if service_request.status == 'completed' %}
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="close">
+            <button class="button w-full">Close acknowledged request</button>
+        </form>
+        {% endif %}
+    </section>
+</div>
+<div class="grid gap-5 lg:grid-cols-2">
+    <section class="panel p-5 sm:p-6" aria-labelledby="history-heading">
+        <h2 id="history-heading" class="section-title">Status history</h2>
+        <ul class="event-list">
+            {% for event in service_request.status_history.all %}
+            <li>
+                <p>{{ event.from_status|default:"New" }} &rarr; {{ event.to_status }}</p>
+                <p class="text-xs text-slate-600">{{ event.created_at|date:"Y-m-d H:i" }} &middot; {{ event.actor.username }}</p>
+            </li>
+            {% empty %}<li class="text-slate-600">No history recorded.</li>{% endfor %}
+        </ul>
+    </section>
+    <section class="panel p-5 sm:p-6" aria-labelledby="trail-heading">
+        <h2 id="trail-heading" class="section-title">Audit trail</h2>
+        <ul class="event-list">
+            {% for event in service_request.audit_events.all %}
+            <li>
+                <p>{{ event.action }}</p>
+                <p class="text-xs text-slate-600">{{ event.created_at|date:"Y-m-d H:i" }} &middot; {{ event.actor.username }}</p>
+            </li>
+            {% empty %}<li class="text-slate-600">No audit events recorded.</li>{% endfor %}
+        </ul>
+    </section>
+</div>
+{% endblock %}

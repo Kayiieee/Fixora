@@ -1,0 +1,39 @@
+@reference "tailwindcss";
+
+body.fixora-admin {
+    --header-bg: theme(--color-slate-950);
+    --header-color: theme(--color-slate-100);
+    --header-branding-color: theme(--color-teal-200);
+    --breadcrumbs-bg: theme(--color-slate-800);
+    --breadcrumbs-fg: theme(--color-slate-200);
+    --primary: theme(--color-teal-700);
+    --secondary: theme(--color-teal-800);
+    --button-bg: theme(--color-teal-700);
+    --button-hover-bg: theme(--color-teal-800);
+    --default-button-bg: theme(--color-teal-800);
+    --default-button-hover-bg: theme(--color-teal-900);
+    --font-family-primary: theme(--font-sans);
+}
+
+body.fixora-admin #site-name a {
+    @apply font-bold tracking-tight;
+}
+
+body.fixora-admin .module {
+    @apply rounded-xl;
+}
+
+body.fixora-admin .module caption,
+body.fixora-admin .module h2 {
+    @apply rounded-t-xl;
+}
+
+body.fixora-admin .submit-row,
+body.fixora-admin #changelist-filter {
+    @apply rounded-xl;
+}
+
+body.fixora-admin .button,
+body.fixora-admin input[type=submit] {
+    @apply rounded-lg;
+}

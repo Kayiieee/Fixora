@@ -1,23 +1,20 @@
-<!doctype html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Fixora profile</title>
-</head>
-<body>
-    <main>
-        <h1>Profile</h1>
-        <p>{{ request.user.username }} · {{ request.user.get_role_display }}</p>
-        <form method="post">
-            {% csrf_token %}
-            {{ form.as_p }}
-            <button type="submit">Save profile</button>
-        </form>
-        <form method="post" action="{% url 'administrator_logout' %}">
-            {% csrf_token %}
-            <button type="submit">Sign out</button>
-        </form>
-    </main>
-</body>
-</html>
+{% extends "maintenance/base.html" %}
+{% block title %}Profile{% endblock %}
+{% block content %}
+<header>
+    <h1 class="page-title">Profile</h1>
+    <p class="mt-2 text-sm text-slate-600">{{ request.user.username }} &middot; {{ request.user.get_role_display }}</p>
+</header>
+<section class="panel max-w-xl p-5 sm:p-6" aria-labelledby="profile-heading">
+    <h2 id="profile-heading" class="section-title">Account details</h2>
+    <form method="post" class="account-form mt-4 space-y-4">
+        {% csrf_token %}
+        {{ form.as_p }}
+        <button class="button" type="submit">Save profile</button>
+    </form>
+    <form method="post" action="{% url 'administrator_logout' %}" class="mt-6 border-t border-slate-200 pt-5">
+        {% csrf_token %}
+        <button class="button-secondary" type="submit">Sign out</button>
+    </form>
+</section>
+{% endblock %}

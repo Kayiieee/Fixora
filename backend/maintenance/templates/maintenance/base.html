@@ -1,0 +1,42 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Operations{% endblock %} | Fixora</title>
+    <link rel="stylesheet" href="{% static 'maintenance/app.css' %}">
+</head>
+<body class="min-h-screen bg-slate-100 text-slate-900 antialiased">
+    {% block layout %}
+    <div class="lg:grid lg:min-h-screen lg:grid-cols-[15rem_minmax(0,1fr)]">
+        {% with route=request.resolver_match.url_name %}
+        <aside class="bg-slate-950 px-4 py-4 text-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:p-6">
+            {% include "maintenance/brand.html" %}
+            <nav aria-label="Operations" class="mt-4 flex flex-wrap gap-1 lg:mt-10 lg:flex-col">
+                <a class="nav-item" href="{% url 'operations-dashboard' %}" {% if route == 'operations-dashboard' %}aria-current="page"{% elif route == 'operations-request-detail' %}aria-current="location"{% endif %}>Overview</a>
+                <a class="nav-item" href="{% url 'operations-reports' %}" {% if route == 'operations-reports' %}aria-current="page"{% endif %}>Reports &amp; audit</a>
+                <a class="nav-item" href="{% url 'administrator_profile' %}" {% if route == 'administrator_profile' %}aria-current="page"{% endif %}>Profile</a>
+                {% if request.user.is_staff %}
+                <a class="nav-item" href="{% url 'admin:index' %}">Site administration</a>
+                {% endif %}
+            </nav>
+        </aside>
+        {% endwith %}
+        <div class="min-w-0">
+            <header class="border-b border-slate-200 bg-white">
+                <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-5 gap-y-1 px-4 py-4 sm:px-8">
+                    <span class="text-sm font-semibold text-slate-700">Maintenance operations</span>
+                    <a class="text-sm font-medium text-slate-600 hover:text-teal-800" href="{% url 'administrator_profile' %}">
+                        {{ request.user.display_name|default:request.user.username }}
+                    </a>
+                </div>
+            </header>
+            <main class="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-8 sm:py-8">
+                {% block content %}{% endblock %}
+            </main>
+        </div>
+    </div>
+    {% endblock %}
+</body>
+</html>

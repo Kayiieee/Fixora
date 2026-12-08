@@ -1,0 +1,10 @@
+{
+  "private": true,
+  "scripts": {
+    "build:css": "tailwindcss -i ./styles/app.css -o ./maintenance/static/maintenance/app.css --minify && tailwindcss -i ./styles/admin.css -o ./maintenance/static/maintenance/admin.css --minify"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "4.3.5",
+    "tailwindcss": "4.3.5"
+  }
+}

@@ -24,6 +24,8 @@ dist/
 /media/
 /private_media/
 /staticfiles/
+/node_modules/
+/.npm-cache/
 
 .dart_tool/
 .flutter-plugins-dependencies

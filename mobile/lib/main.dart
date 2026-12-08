@@ -1,8 +1,9 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_animate/flutter_animate.dart';
+import 'package:image_picker/image_picker.dart';
 
 import 'fixora_api.dart';
 
@@ -10,30 +11,49 @@ void main() => runApp(const FixoraApp());
 
 class FixoraApp extends StatelessWidget {
   const FixoraApp({super.key});
-
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'Fixora',
-    theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0F766E)),
-      useMaterial3: true,
-      scaffoldBackgroundColor: const Color(0xFFF5F8FA),
-      appBarTheme: const AppBarTheme(centerTitle: false, elevation: 0, backgroundColor: Color(0xFFF5F8FA)),
-      inputDecorationTheme: const InputDecorationTheme(
-        filled: true,
-        fillColor: Colors.white,
-        border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12)), borderSide: BorderSide.none),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12)), borderSide: BorderSide(color: Color(0xFFE4E7EC))),
+  Widget build(BuildContext context) {
+    final scheme = ColorScheme.fromSeed(seedColor: const Color(0xFF087F78));
+    return MaterialApp(
+      title: 'Fixora',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: scheme,
+        scaffoldBackgroundColor: const Color(0xFFF6F8F8),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xFFF6F8F8),
+          elevation: 0,
+        ),
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true,
+          fillColor: Colors.white,
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 16,
+          ),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: const BorderSide(color: Color(0xFFDDE5E4)),
+          ),
+        ),
+        cardTheme: CardThemeData(
+          elevation: 0,
+          color: Colors.white,
+          margin: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
+        ),
       ),
-      cardTheme: const CardThemeData(margin: EdgeInsets.symmetric(vertical: 6), elevation: 0, shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(16)))),
-    ),
-    home: const RequestScreen(),
-  );
+      home: const RequestScreen(),
+    );
+  }
 }
 
 class RequestScreen extends StatefulWidget {
   const RequestScreen({super.key});
-
   @override
   State<RequestScreen> createState() => _RequestScreenState();
 }
@@ -44,40 +64,25 @@ class _RequestScreenState extends State<RequestScreen> {
   final _username = TextEditingController();
   final _password = TextEditingController();
   final _description = TextEditingController();
-  var _signedIn = false;
-  var _busy = false;
+  bool _signedIn = false;
+  bool _busy = false;
+  int _tab = 0;
   String? _error;
   String? _reference;
+  int? _building;
+  int? _room;
+  int? _category;
+  XFile? _photo;
   List<ReferenceOption> _buildings = [];
   List<ReferenceOption> _rooms = [];
   List<ReferenceOption> _categories = [];
   List<RequestSummary> _requests = [];
   List<NotificationItem> _notifications = [];
-  RequestSummary? _selectedTask;
-  final _workNote = TextEditingController();
-  XFile? _completionPhoto;
-  int? _building;
-  int? _room;
-  int? _category;
-  XFile? _photo;
 
   @override
   void initState() {
     super.initState();
-    _restoreSession();
-  }
-
-  Future<void> _restoreSession() async {
-    final restored = await _api.restoreSession();
-    if (!mounted || !restored) return;
-    setState(() => _signedIn = true);
-    if (_api.role == 'requester') await _loadReferences();
-    await _loadInbox();
-  }
-
-  Future<void> _loadInbox() async {
-    final results = await Future.wait([_api.requests(), _api.notifications()]);
-    if (mounted) setState(() { _requests = results[0] as List<RequestSummary>; _notifications = results[1] as List<NotificationItem>; });
+    _restore();
   }
 
   @override
@@ -85,8 +90,23 @@ class _RequestScreenState extends State<RequestScreen> {
     _username.dispose();
     _password.dispose();
     _description.dispose();
-    _workNote.dispose();
     super.dispose();
+  }
+
+  Future<void> _restore() async {
+    if (!await _api.restoreSession() || !mounted) return;
+    setState(() => _signedIn = true);
+    if (_api.role == 'requester') await _loadReferences();
+    await _loadInbox();
+  }
+
+  Future<void> _loadInbox() async {
+    final result = await Future.wait([_api.requests(), _api.notifications()]);
+    if (mounted)
+      setState(() {
+        _requests = result[0] as List<RequestSummary>;
+        _notifications = result[1] as List<NotificationItem>;
+      });
   }
 
   Future<void> _perform(Future<void> Function() action) async {
@@ -98,27 +118,14 @@ class _RequestScreenState extends State<RequestScreen> {
     try {
       await action();
     } on ApiError catch (error) {
-      if (mounted) {
-        setState(() {
-          if (error.status == 401) _signedIn = false;
-          _error = error.message;
-        });
-      }
+      if (mounted) setState(() => _error = error.message);
     } on TimeoutException {
-      if (mounted) {
+      if (mounted)
         setState(() => _error = 'The server took too long to respond.');
-      }
     } on PlatformException {
-      if (mounted) {
-        setState(() => _error = 'Could not open the Android photo picker.');
-      }
+      if (mounted) setState(() => _error = 'Could not open the photo picker.');
     } on Exception {
-      if (mounted) {
-        setState(
-          () => _error =
-              'Could not connect. Check the Fixora server and try again.',
-        );
-      }
+      if (mounted) setState(() => _error = 'Could not connect to Fixora.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -128,78 +135,339 @@ class _RequestScreenState extends State<RequestScreen> {
     if (!_form.currentState!.validate()) return;
     await _api.signIn(_username.text.trim(), _password.text);
     if (!mounted) return;
-    _password.clear();
-    setState(() {
-      _signedIn = true;
-      _reference = null;
-      _building = _room = _category = null;
-      _buildings = _rooms = _categories = [];
-      _description.clear();
-      _photo = null;
-    });
+    setState(() => _signedIn = true);
     if (_api.role == 'requester') await _loadReferences();
     await _loadInbox();
   });
 
   Future<void> _loadReferences() async {
-    final results = await Future.wait([
+    final result = await Future.wait([
       _api.references('buildings/'),
       _api.references('categories/'),
     ]);
-    if (mounted) {
+    if (mounted)
       setState(() {
-        _buildings = results[0];
-        _categories = results[1];
+        _buildings = result[0];
+        _categories = result[1];
       });
-    }
   }
 
-  Future<void> _selectBuilding(int? id) => _perform(() async {
+  Future<void> _chooseBuilding(int? value) async {
     setState(() {
-      _building = id;
+      _building = value;
       _room = null;
       _rooms = [];
     });
-    if (id == null) return;
-    final rooms = await _api.references('buildings/$id/rooms/');
-    if (mounted) setState(() => _rooms = rooms);
-  });
+    if (value != null) {
+      final rooms = await _api.references(
+        'buildings/' + value.toString() + '/rooms/',
+      );
+      if (mounted) setState(() => _rooms = rooms);
+    }
+  }
 
   Future<void> _pickPhoto() => _perform(() async {
-    final image = await ImagePicker().pickImage(source: ImageSource.gallery);
-    if (mounted && image != null) setState(() => _photo = image);
-  });
-
-  Future<void> _pickCompletionPhoto() => _perform(() async {
-    final image = await ImagePicker().pickImage(source: ImageSource.gallery);
-    if (mounted && image != null) setState(() => _completionPhoto = image);
+    final photo = await ImagePicker().pickImage(source: ImageSource.gallery);
+    if (mounted && photo != null) setState(() => _photo = photo);
   });
 
   Future<void> _submit() => _perform(() async {
     if (!_form.currentState!.validate()) return;
-    final photo = _photo;
-    if (photo == null) throw const ApiError('Choose a photo of the issue.');
+    if (_photo == null) throw const ApiError('Choose a photo of the issue.');
     final reference = await _api.submit(
       room: _room!,
       category: _category!,
       description: _description.text.trim(),
-      photo: photo,
+      photo: _photo!,
     );
-    if (!mounted) return;
-    setState(() => _reference = reference);
+    if (mounted) setState(() => _reference = reference);
   });
 
-  String? _requireText(String? text) =>
-      text == null || text.trim().isEmpty ? 'This field is required.' : null;
+  String? _required(String? value) =>
+      value == null || value.trim().isEmpty ? 'This field is required.' : null;
 
-  Widget _dropdown({
-    required Key key,
-    required String label,
-    required int? selected,
-    required List<ReferenceOption> options,
-    required ValueChanged<int?> onChanged,
-  }) => DropdownButtonFormField<int>(
-    key: key,
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: _signedIn ? _appBar(context) : null,
+    body: SafeArea(
+      child: AnimatedSwitcher(
+        duration: 350.ms,
+        child: _signedIn ? _signedInView(context) : _login(context),
+      ),
+    ),
+    bottomNavigationBar: _signedIn && _api.role == 'requester'
+        ? NavigationBar(
+            selectedIndex: _tab,
+            onDestinationSelected: (value) => setState(() => _tab = value),
+            destinations: const [
+              NavigationDestination(
+                icon: Icon(Icons.add_circle_outline),
+                selectedIcon: Icon(Icons.add_circle),
+                label: 'New request',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.inbox_outlined),
+                selectedIcon: Icon(Icons.inbox),
+                label: 'My requests',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.notifications_none),
+                selectedIcon: Icon(Icons.notifications),
+                label: 'Updates',
+              ),
+            ],
+          )
+        : null,
+  );
+
+  PreferredSizeWidget _appBar(BuildContext context) => AppBar(
+    title: Row(
+      children: [
+        CircleAvatar(
+          backgroundColor: Theme.of(context).colorScheme.primary,
+          child: const Icon(Icons.build_rounded, color: Colors.white),
+        ),
+        const SizedBox(width: 10),
+        const Text('Fixora', style: TextStyle(fontWeight: FontWeight.w800)),
+      ],
+    ),
+    actions: [
+      IconButton(
+        tooltip: 'Sign out',
+        onPressed: _busy
+            ? null
+            : () => _perform(() async {
+                await _api.signOut();
+                if (mounted) setState(() => _signedIn = false);
+              }),
+        icon: const Icon(Icons.logout_rounded),
+      ),
+    ],
+  );
+
+  Widget _login(BuildContext context) => ListView(
+    key: const ValueKey('login'),
+    padding: const EdgeInsets.fromLTRB(24, 56, 24, 24),
+    children: [
+      CircleAvatar(
+        radius: 32,
+        backgroundColor: Theme.of(context).colorScheme.primary,
+        child: const Icon(Icons.build_rounded, size: 34, color: Colors.white),
+      ).animate().scale(duration: 450.ms, curve: Curves.easeOutBack),
+      const SizedBox(height: 14),
+      const Text(
+        'Fixora',
+        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+      ),
+      const SizedBox(height: 28),
+      Text(
+        'Welcome to Fixora',
+        style: Theme.of(context).textTheme.headlineMedium
+            ?.copyWith(fontWeight: FontWeight.w800),
+      ).animate().fadeIn(duration: 400.ms),
+      const SizedBox(height: 8),
+      Text(
+        'Report an issue and follow every step until it is fixed.',
+        style: Theme.of(context).textTheme.bodyLarge,
+      ),
+      const SizedBox(height: 32),
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Form(
+            key: _form,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Campus account',
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(fontWeight: FontWeight.w700),
+                ),
+                const SizedBox(height: 18),
+                TextFormField(
+                  controller: _username,
+                  decoration: const InputDecoration(
+                    labelText: 'Username',
+                    prefixIcon: Icon(Icons.person_outline),
+                  ),
+                  validator: _required,
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _password,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Password',
+                    prefixIcon: Icon(Icons.lock_outline),
+                  ),
+                  validator: _required,
+                ),
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text(
+                      _error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 20),
+                FilledButton.icon(
+                  onPressed: _busy ? null : _signIn,
+                  icon: const Icon(Icons.arrow_forward_rounded),
+                  label: const Text('Sign in'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+
+  Widget _signedInView(BuildContext context) {
+    if (_api.role == 'technician') return _technicianView(context);
+    if (_api.role != 'requester')
+      return _page([
+        _empty(
+          context,
+          Icons.admin_panel_settings_outlined,
+          'Administrator account',
+          'Use the Fixora web dashboard for administrator actions.',
+        ),
+      ]);
+    if (_tab == 1) return _requestsView(context);
+    if (_tab == 2) return _updatesView(context);
+    return _newRequestView(context);
+  }
+
+  Widget _technicianView(BuildContext context) => _page([
+    Text('Technician tasks', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+    const Text('Assigned work from your queue'),
+    if (_requests.isEmpty)
+      _empty(context, Icons.assignment_outlined, 'No assigned tasks', 'Assigned requests will appear here.')
+    else
+      ..._requests.map((item) => Card(
+        child: ListTile(
+          leading: const CircleAvatar(child: Icon(Icons.build_outlined)),
+          title: Text(item.reference, style: const TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: Text(item.description, maxLines: 2, overflow: TextOverflow.ellipsis),
+          trailing: Chip(label: Text(item.status)),
+        ),
+      )),
+    const SizedBox(height: 12),
+    OutlinedButton.icon(onPressed: _busy ? null : () => _perform(_loadInbox), icon: const Icon(Icons.refresh), label: const Text('Refresh assigned tasks')),
+  ]);
+
+  Widget _page(List<Widget> children) => ListView(
+    key: ValueKey(_tab),
+    padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+    children: [
+      if (_busy) const LinearProgressIndicator(minHeight: 3),
+      if (_error != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Text(
+            _error!,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        ),
+      ...children,
+    ],
+  );
+
+  Widget _newRequestView(BuildContext context) {
+    final form = Form(
+      key: _form,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'New maintenance request',
+            style: Theme.of(context).textTheme.titleLarge
+                ?.copyWith(fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 18),
+          _dropdown('Building', _building, _buildings, _chooseBuilding),
+          const SizedBox(height: 12),
+          _dropdown(
+            'Room',
+            _room,
+            _rooms,
+            (value) => setState(() => _room = value),
+          ),
+          const SizedBox(height: 12),
+          _dropdown(
+            'Category',
+            _category,
+            _categories,
+            (value) => setState(() => _category = value),
+          ),
+          if (_buildings.isEmpty || _categories.isEmpty)
+            TextButton(
+              onPressed: () => _perform(_loadReferences),
+              child: const Text('Reload choices'),
+            ),
+          TextFormField(
+            controller: _description,
+            maxLength: 2000,
+            minLines: 3,
+            maxLines: 5,
+            decoration: const InputDecoration(
+              labelText: 'Describe the issue',
+              alignLabelWithHint: true,
+            ),
+            validator: _required,
+          ),
+          const SizedBox(height: 6),
+          OutlinedButton.icon(
+            onPressed: _busy ? null : _pickPhoto,
+            icon: const Icon(Icons.add_a_photo_outlined),
+            label: Text(
+              _photo == null ? 'Add a photo' : _photo!.name,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          const SizedBox(height: 14),
+          FilledButton.icon(
+            onPressed: _busy ? null : _submit,
+            icon: const Icon(Icons.send_rounded),
+            label: const Text('Submit request'),
+          ),
+        ],
+      ),
+    );
+    return _page([
+      Text(
+        'Good to see you',
+        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+          color: Theme.of(context).colorScheme.primary,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      const SizedBox(height: 5),
+      Text(
+        'What needs attention?',
+        style: Theme.of(context).textTheme.headlineSmall
+            ?.copyWith(fontWeight: FontWeight.w800),
+      ),
+      const SizedBox(height: 20),
+      _reference == null
+          ? Card(
+              child: Padding(padding: const EdgeInsets.all(20), child: form),
+            )
+          : _success(context),
+    ]).animate().fadeIn(duration: 350.ms).slideY(begin: .04, end: 0);
+  }
+
+  Widget _dropdown(
+    String label,
+    int? selected,
+    List<ReferenceOption> options,
+    ValueChanged<int?> onChanged,
+  ) => DropdownButtonFormField<int>(
     initialValue: selected,
     isExpanded: true,
     decoration: InputDecoration(labelText: label),
@@ -211,169 +479,186 @@ class _RequestScreenState extends State<RequestScreen> {
         ),
     ],
     onChanged: _busy || options.isEmpty ? null : onChanged,
-    validator: (_) =>
-        selected == null ? 'Select a ${label.toLowerCase()}.' : null,
+    validator: (_) => selected == null ? 'Select a field.' : null,
   );
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Fixora'),
-      actions: [
-        if (_signedIn)
-          TextButton(
-            onPressed: _busy
-                ? null
-                : () => _perform(() async {
-                    setState(() => _signedIn = false);
-                    await _api.signOut();
-                  }),
-            child: const Text('Sign out'),
-          ),
-      ],
-    ),
-    body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.all(20),
+  Widget _success(BuildContext context) => Card(
+    color: Theme.of(context).colorScheme.primaryContainer,
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (_busy) const LinearProgressIndicator(),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
+          Icon(
+            Icons.check_circle_rounded,
+            color: Theme.of(context).colorScheme.primary,
+            size: 42,
+          ),
+          const SizedBox(height: 14),
+          Text(
+            'Request submitted',
+            style: Theme.of(context).textTheme.titleLarge
+                ?.copyWith(fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 6),
+          const Text('Keep this reference for updates:'),
+          const SizedBox(height: 4),
+          SelectableText(
+            _reference!,
+            style: Theme.of(context).textTheme.headlineSmall
+                ?.copyWith(fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 18),
+          FilledButton(
+            onPressed: () => setState(() {
+              _reference = null;
+              _description.clear();
+              _photo = null;
+            }),
+            child: const Text('Create another request'),
+          ),
+        ],
+      ),
+    ),
+  ).animate().scale(duration: 400.ms, curve: Curves.easeOutBack);
+
+  Widget _requestsView(BuildContext context) => _page([
+    Text(
+      'My requests',
+      style: Theme.of(context).textTheme.headlineSmall
+          ?.copyWith(fontWeight: FontWeight.w800),
+    ),
+    const SizedBox(height: 6),
+    const Text('Follow the progress of your maintenance reports.'),
+    const SizedBox(height: 18),
+    if (_requests.isEmpty)
+      _empty(
+        context,
+        Icons.inbox_outlined,
+        'No requests yet',
+        'Your submitted requests will appear here.',
+      ),
+    ..._requests.map((item) => _requestCard(context, item)),
+  ]);
+
+  Widget _requestCard(BuildContext context, RequestSummary item) => Card(
+    margin: const EdgeInsets.only(bottom: 12),
+    child: ListTile(
+      contentPadding: const EdgeInsets.all(16),
+      leading: CircleAvatar(
+        backgroundColor: Theme.of(context).colorScheme.secondaryContainer,
+        child: const Icon(Icons.handyman_outlined),
+      ),
+      title: Text(
+        item.reference,
+        style: const TextStyle(fontWeight: FontWeight.w700),
+      ),
+      subtitle: Text(
+        item.description,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
+      trailing: Chip(
+        label: Text(
+          item.status.replaceAll('_', ' '),
+          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+        ),
+      ),
+      onTap: () => _showRequest(context, item),
+    ),
+  ).animate().fadeIn(duration: 250.ms).slideX(begin: .04, end: 0);
+
+  Widget _updatesView(BuildContext context) => _page([
+    Text(
+      'Updates',
+      style: Theme.of(context).textTheme.headlineSmall
+          ?.copyWith(fontWeight: FontWeight.w800),
+    ),
+    const SizedBox(height: 6),
+    const Text('Notifications about your requests.'),
+    const SizedBox(height: 18),
+    if (_notifications.isEmpty)
+      _empty(
+        context,
+        Icons.notifications_none,
+        'You are all caught up',
+        'New request updates will appear here.',
+      ),
+    ..._notifications.map(
+      (item) => Card(
+        margin: const EdgeInsets.only(bottom: 10),
+        child: ListTile(
+          leading: CircleAvatar(
+            child: Icon(
+              item.read ? Icons.notifications_none : Icons.notifications_active,
             ),
-          if (!_signedIn)
-            Form(
-              key: _form,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TextFormField(
-                    controller: _username,
-                    decoration: const InputDecoration(labelText: 'Username'),
-                    validator: _requireText,
-                    enabled: !_busy,
-                  ),
-                  TextFormField(
-                    controller: _password,
-                    obscureText: true,
-                    decoration: const InputDecoration(labelText: 'Password'),
-                    validator: _requireText,
-                    enabled: !_busy,
-                  ),
-                  const SizedBox(height: 16),
-                  FilledButton(
-                    onPressed: _busy ? null : _signIn,
-                    child: const Text('Sign in'),
-                  ),
-                ],
-              ),
-            )
-          else if (_api.role == 'technician') ...[
-            Text('Technician tasks', style: Theme.of(context).textTheme.titleLarge),
-            if (_requests.isEmpty) const Text('No assigned tasks.') else ..._requests.map((item) => ListTile(title: Text(item.reference), subtitle: Text(item.description), trailing: Text(item.status), onTap: () => setState(() => _selectedTask = item))),
-            if (_selectedTask != null) ...[
-              const Divider(), Text('Selected: ${_selectedTask!.reference}'),
-              FilledButton(onPressed: _busy ? null : () => _perform(() async { await _api.startRequest(_selectedTask!.id); await _loadInbox(); }), child: const Text('Start work')),
-              TextField(controller: _workNote, maxLines: 3, decoration: const InputDecoration(labelText: 'Work note')),
-              OutlinedButton(onPressed: _busy ? null : _pickCompletionPhoto, child: const Text('Choose completion photo')),
-              if (_completionPhoto != null) Text(_completionPhoto!.name),
-              FilledButton(onPressed: _busy || _completionPhoto == null ? null : () => _perform(() async { await _api.completeRequest(_selectedTask!.id, _workNote.text.trim(), _completionPhoto!); await _loadInbox(); }), child: const Text('Complete task')),
-            ],
-          ]
-          else if (_api.role != 'requester') ...[
-            Text('Administrator workspace', style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 8), const Text('Use the Fixora web operations dashboard for administrator actions.'),
-          ]
-          else if (_reference != null) ...[
-            const Text('Request submitted'),
-            const SizedBox(height: 8),
-            SelectableText('Reference: $_reference'),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: () => setState(() {
-                _reference = null;
-                _description.clear();
-                _photo = null;
-              }),
-              child: const Text('New request'),
-            ),
-          ] else
-            Form(
-              key: _form,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    'New maintenance request',
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  _dropdown(
-                    key: const ValueKey('building'),
-                    label: 'Building',
-                    selected: _building,
-                    options: _buildings,
-                    onChanged: _selectBuilding,
-                  ),
-                  _dropdown(
-                    key: ValueKey(_building),
-                    label: 'Room',
-                    selected: _room,
-                    options: _rooms,
-                    onChanged: (id) => setState(() => _room = id),
-                  ),
-                  _dropdown(
-                    key: const ValueKey('category'),
-                    label: 'Category',
-                    selected: _category,
-                    options: _categories,
-                    onChanged: (id) => setState(() => _category = id),
-                  ),
-                  if (!_busy && (_buildings.isEmpty || _categories.isEmpty))
-                    TextButton(
-                      onPressed: () => _perform(_loadReferences),
-                      child: const Text('Reload choices'),
-                    ),
-                  if (!_busy && _building != null && _rooms.isEmpty)
-                    TextButton(
-                      onPressed: () => _selectBuilding(_building),
-                      child: const Text('Reload rooms'),
-                    ),
-                  TextFormField(
-                    controller: _description,
-                    maxLength: 2000,
-                    minLines: 2,
-                    maxLines: 4,
-                    decoration: const InputDecoration(labelText: 'Description'),
-                    validator: _requireText,
-                    enabled: !_busy,
-                  ),
-                  OutlinedButton(
-                    onPressed: _busy ? null : _pickPhoto,
-                    child: const Text('Choose photo'),
-                  ),
-                  if (_photo != null) Text(_photo!.name),
-                  const SizedBox(height: 12),
-                  FilledButton(
-                    onPressed: _busy ? null : _submit,
-                    child: const Text('Submit request'),
-                  ),
-                ],
-              ),
-            ),
-          if (_signedIn && _api.role == 'requester') ...[
-            const Divider(height: 32),
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Text('My requests', style: Theme.of(context).textTheme.titleLarge), IconButton(onPressed: _busy ? null : () => _perform(_loadInbox), icon: const Icon(Icons.refresh))]),
-            if (_requests.isEmpty) const Text('No requests yet.') else ..._requests.map((item) => ListTile(title: Text(item.reference), subtitle: Text(item.description), trailing: Text(item.status))),
-            const SizedBox(height: 12),
-            Text('Notifications', style: Theme.of(context).textTheme.titleLarge),
-            if (_notifications.isEmpty) const Text('No notifications.') else ..._notifications.map((item) => ListTile(title: Text(item.kind), subtitle: Text(item.reference), leading: Icon(item.read ? Icons.notifications_none : Icons.notifications_active))),
-          ],
+          ),
+          title: Text(
+            item.kind,
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          subtitle: Text(item.reference),
+          onTap: item.read
+              ? null
+              : () => _perform(() async {
+                  await _api.markNotificationRead(item.id);
+                  await _loadInbox();
+                }),
+        ),
+      ),
+    ),
+  ]);
+
+  Widget _empty(
+    BuildContext context,
+    IconData icon,
+    String title,
+    String message,
+  ) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(28),
+      child: Column(
+        children: [
+          Icon(icon, size: 42, color: Theme.of(context).colorScheme.primary),
+          const SizedBox(height: 12),
+          Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 5),
+          Text(message, textAlign: TextAlign.center),
         ],
       ),
     ),
   );
+
+  Future<void> _showRequest(BuildContext context, RequestSummary item) =>
+      showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        builder: (context) => Padding(
+          padding: const EdgeInsets.fromLTRB(22, 4, 22, 28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                item.reference,
+                style: Theme.of(context).textTheme.titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 12),
+              Chip(label: Text(item.status.replaceAll('_', ' '))),
+              const SizedBox(height: 16),
+              Text(
+                item.description,
+                style: Theme.of(context).textTheme.bodyLarge,
+              ),
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.close),
+                label: const Text('Close'),
+              ),
+            ],
+          ),
+        ),
+      );
 }

@@ -1,0 +1,18 @@
+{% extends "admin/base.html" %}
+{% load static %}
+
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | Fixora{% endblock %}
+
+{% block extrahead %}
+    {{ block.super }}
+    <link rel="stylesheet" href="{% static 'maintenance/admin.css' %}">
+{% endblock %}
+
+{% block bodyclass %}{{ block.super }} fixora-admin{% endblock %}
+
+{% block branding %}
+    <div id="site-name"><a href="{% url 'admin:index' %}">Fixora site administration</a></div>
+    {% if not is_popup and not has_permission %}
+        {% include "admin/color_theme_toggle.html" %}
+    {% endif %}
+{% endblock %}

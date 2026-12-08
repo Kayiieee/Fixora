@@ -1,19 +1,21 @@
-<!doctype html>
-<html lang="en">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Fixora administrator sign-in</title>
-</head>
-<body>
-    <main>
-        <h1>Fixora administrator sign-in</h1>
-        <form method="post">
-            {% csrf_token %}
-            {{ form.as_p }}
-            <input type="hidden" name="next" value="{{ next }}">
-            <button type="submit">Sign in</button>
-        </form>
-    </main>
-</body>
-</html>
+{% extends "maintenance/base.html" %}
+{% block title %}Administrator sign-in{% endblock %}
+{% block layout %}
+<main class="grid min-h-screen lg:grid-cols-[2fr_3fr]">
+    <div class="flex flex-col justify-between gap-10 bg-linear-to-br from-slate-950 via-slate-900 to-teal-900 p-6 text-white sm:p-12">
+        {% include "maintenance/brand.html" %}
+        <p class="hidden max-w-sm text-4xl font-semibold tracking-tight lg:block">Campus maintenance operations</p>
+    </div>
+    <div class="grid place-items-center px-4 py-10">
+        <div class="panel w-full max-w-md p-6 sm:p-9">
+            <h1 class="page-title">Administrator sign-in</h1>
+            <form method="post" class="account-form mt-6 space-y-4">
+                {% csrf_token %}
+                {{ form.as_p }}
+                <input type="hidden" name="next" value="{{ next }}">
+                <button class="button w-full" type="submit">Sign in</button>
+            </form>
+        </div>
+    </div>
+</main>
+{% endblock %}

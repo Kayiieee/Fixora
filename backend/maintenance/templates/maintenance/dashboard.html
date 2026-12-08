@@ -1,2 +1,71 @@
-{% load static maintenance_tags %}
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fixora · Operations</title><link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css" rel="stylesheet"><link rel="stylesheet" href="{% static 'maintenance/app.css' %}"></head><body><div class="d-flex min-vh-100 bg-body-tertiary"><aside class="fx-sidebar d-none d-lg-flex flex-column p-3"><a class="navbar-brand text-white fw-bold fs-4 px-2 mb-4" href="{% url 'operations-dashboard' %}"><i class="fa-solid fa-screwdriver-wrench text-info me-2"></i>fixora<span class="text-info">.</span></a><nav class="nav nav-pills flex-column gap-1"><a class="nav-link active" href="{% url 'operations-dashboard' %}"><i class="fa-solid fa-chart-line fa-fw me-2"></i>Overview</a><a class="nav-link" href="{% url 'operations-reports' %}"><i class="fa-solid fa-chart-pie fa-fw me-2"></i>Reports &amp; audit</a><a class="nav-link" href="{% url 'administrator_profile' %}"><i class="fa-solid fa-user-gear fa-fw me-2"></i>Profile</a></nav></aside><div class="flex-grow-1"><nav class="navbar bg-white border-bottom px-3 px-lg-4 py-3"><div><span class="fw-semibold"><i class="fa-solid fa-layer-group text-primary me-2"></i>Operations center</span><small class="d-block text-secondary">Maintenance requests and dispatch</small></div><span class="text-secondary small"><i class="fa-solid fa-circle-user text-primary me-1"></i>{{ request.user.display_name|default:request.user.username }} · Administrator</span></nav><main class="container-fluid p-3 p-lg-5"><div class="text-uppercase text-primary fw-bold small tracking-wide"><i class="fa-solid fa-sparkles me-1"></i>Good day</div><h1 class="display-6 fw-bold mb-1">Keep campus moving.</h1><p class="text-secondary mb-4">Monitor requests, dispatch technicians, and keep every resolution visible.</p><section class="row g-3 mb-4">{% for status,label in statuses %}<div class="col-6 col-md-4 col-xl-2"><div class="card h-100 border-0 shadow-sm fx-metric"><div class="card-body"><i class="fa-solid {% if status == 'submitted' %}fa-inbox{% elif status == 'under_review' %}fa-magnifying-glass{% elif status == 'assigned' %}fa-user-check{% elif status == 'in_progress' %}fa-screwdriver-wrench{% elif status == 'completed' %}fa-circle-check{% else %}fa-lock{% endif %} text-primary"></i><div class="fs-3 fw-bold mt-2">{{ counts|get_item:status }}</div><small class="text-secondary">{{ label }}</small></div></div></div>{% endfor %}</section><div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-3"><div><h2 class="h4 fw-bold mb-1"><i class="fa-solid fa-list-check text-primary me-2"></i>Request queue</h2><small class="text-secondary">Showing the latest 100 requests</small></div><form method="get" class="row g-2"><div class="col"><input class="form-control" name="q" value="{{ search }}" placeholder="Search requests" aria-label="Search requests"></div><div class="col-auto"><select class="form-select" name="status" aria-label="Filter status"><option value="">All statuses</option>{% for status,label in statuses %}<option value="{{ status }}" {% if status == selected_status %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div><div class="col-auto"><button class="btn btn-primary"><i class="fa-solid fa-filter me-1"></i>Filter</button></div></form></div><div class="card border-0 shadow-sm overflow-hidden"><div class="table-responsive"><table class="table table-hover align-middle mb-0"><thead class="table-light"><tr><th class="px-4">Request</th><th>Location</th><th>Requester</th><th>Priority</th><th>Status</th><th>Submitted</th></tr></thead><tbody>{% for item in requests %}<tr><td class="px-4"><a class="fw-semibold text-decoration-none" href="{% url 'operations-request-detail' item.pk %}"><i class="fa-regular fa-file-lines me-1"></i>{{ item.reference }}</a><small class="d-block text-secondary">{{ item.description|truncatechars:42 }}</small></td><td><i class="fa-solid fa-location-dot text-secondary me-1"></i>{{ item.room.building.code }}/{{ item.room.code }}</td><td>{{ item.requester.username }}</td><td>{{ item.get_priority_display }}</td><td><span class="badge rounded-pill text-bg-info-subtle text-info-emphasis"><i class="fa-solid fa-circle me-1" style="font-size:.45rem"></i>{{ item.get_status_display }}</span></td><td class="text-secondary small">{{ item.submitted_at|date:"M j, Y · H:i" }}</td></tr>{% empty %}<tr><td colspan="6" class="text-center text-secondary py-5"><i class="fa-regular fa-folder-open fs-3 d-block mb-2"></i>No requests match these filters.</td></tr>{% endfor %}</tbody></table></div></div></main></div></div><script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script></body></html>
+{% extends "maintenance/base.html" %}
+{% load maintenance_tags %}
+{% block title %}Operations overview{% endblock %}
+{% block content %}
+<section class="rounded-2xl bg-linear-to-br from-slate-950 via-slate-900 to-teal-900 px-5 py-8 text-white sm:px-8">
+    <h1 class="text-3xl font-bold tracking-tight sm:text-4xl">Operations overview</h1>
+    <p class="mt-2 max-w-xl text-sm leading-6 text-slate-200 sm:text-base">Track campus maintenance requests, review new submissions, and dispatch technicians.</p>
+</section>
+
+<section aria-label="Request totals by status" class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+    {% for status,label in statuses %}
+    <div class="panel border-t-4 border-t-teal-500 p-4">
+        <span class="text-sm font-medium text-slate-600">{{ label }}</span>
+        <p class="mt-2 text-3xl font-bold tabular-nums tracking-tight">{{ counts|get_item:status }}</p>
+    </div>
+    {% endfor %}
+</section>
+
+<section aria-labelledby="queue-heading" class="panel overflow-hidden">
+    <div class="flex flex-wrap items-end justify-between gap-4 p-5 sm:px-6">
+        <div>
+            <h2 id="queue-heading" class="section-title">Request queue</h2>
+            <p class="mt-1 text-sm text-slate-600">Latest 100 matching requests</p>
+        </div>
+        <form method="get" class="flex w-full flex-wrap items-end gap-2 xl:w-auto">
+            <label class="flex min-w-32 flex-1 flex-col gap-1 text-xs font-semibold text-slate-600">
+                Search
+                <input class="control" name="q" value="{{ search }}" placeholder="Reference or requester">
+            </label>
+            <label class="flex flex-col gap-1 text-xs font-semibold text-slate-600">
+                Status
+                <select class="control" name="status">
+                    <option value="">All statuses</option>
+                    {% for status,label in statuses %}
+                    <option value="{{ status }}" {% if status == selected_status %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </label>
+            <button class="button" type="submit">Filter</button>
+            {% if search or selected_status %}
+            <a class="button-secondary" href="{% url 'operations-dashboard' %}">Clear</a>
+            {% endif %}
+        </form>
+    </div>
+    <div class="overflow-x-auto" tabindex="0" role="region" aria-labelledby="queue-heading">
+        <table class="data-table">
+            <thead><tr>
+                <th scope="col">Request</th><th scope="col">Location</th><th scope="col">Requester</th>
+                <th scope="col">Priority</th><th scope="col">Status</th><th scope="col">Submitted</th>
+            </tr></thead>
+            <tbody>
+                {% for item in requests %}
+                <tr>
+                    <td>
+                        <a class="text-link" href="{% url 'operations-request-detail' item.pk %}">{{ item.reference }}</a>
+                        <p class="mt-1 text-xs text-slate-600">{{ item.description|truncatechars:42 }}</p>
+                    </td>
+                    <td>{{ item.room.building.code }}/{{ item.room.code }}</td>
+                    <td>{{ item.requester.username }}</td>
+                    <td>{{ item.get_priority_display }}</td>
+                    <td>{% include "maintenance/status_badge.html" with status=item.status label=item.get_status_display only %}</td>
+                    <td class="text-slate-600">{{ item.submitted_at|date:"M j, Y · H:i" }}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="6" class="text-center text-slate-600">No requests match these filters.</td></tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}
