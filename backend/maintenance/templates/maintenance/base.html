@@ -33,6 +33,13 @@
                 </div>
             </header>
             <main class="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-8 sm:py-8">
+                {% if messages %}
+                <div class="mb-5 space-y-2" aria-live="polite">
+                    {% for message in messages %}
+                    <div class="rounded-xl border px-4 py-3 text-sm {% if message.level_tag == 'success' %}border-emerald-200 bg-emerald-50 text-emerald-800{% else %}border-amber-200 bg-amber-50 text-amber-900{% endif %}">{{ message }}</div>
+                    {% endfor %}
+                </div>
+                {% endif %}
                 {% block content %}{% endblock %}
             </main>
         </div>

@@ -23,12 +23,15 @@ class ReferenceOption {
 }
 
 class RequestSummary {
-  const RequestSummary({required this.id, required this.reference, required this.status, required this.description});
-  factory RequestSummary.fromJson(Map<String, dynamic> json) => RequestSummary(id: json['id'] as int, reference: json['reference'] as String, status: json['status'] as String, description: json['description'] as String);
+  const RequestSummary({required this.id, required this.reference, required this.status, required this.description, required this.priority, required this.roomName, required this.categoryName});
+  factory RequestSummary.fromJson(Map<String, dynamic> json) => RequestSummary(id: json['id'] as int, reference: json['reference'] as String, status: json['status'] as String, description: json['description'] as String, priority: json['priority'] as String? ?? 'normal', roomName: json['room_name'] as String? ?? 'Room unavailable', categoryName: json['category_name'] as String? ?? 'Category unavailable');
   final int id;
   final String reference;
   final String status;
   final String description;
+  final String priority;
+  final String roomName;
+  final String categoryName;
 }
 
 class NotificationItem {
@@ -38,6 +41,18 @@ class NotificationItem {
   final String kind;
   final String reference;
   final bool read;
+}
+
+class AttachmentItem {
+  const AttachmentItem({required this.id, required this.purpose, required this.createdAt});
+  factory AttachmentItem.fromJson(Map<String, dynamic> json) => AttachmentItem(
+    id: json['id'] as int,
+    purpose: json['purpose'] as String,
+    createdAt: json['created_at'] as String,
+  );
+  final int id;
+  final String purpose;
+  final String createdAt;
 }
 
 class FixoraApi {
@@ -50,6 +65,7 @@ class FixoraApi {
   String? _access;
   String? _refresh;
   String? _role;
+  Future<bool>? _refreshing;
   static const _storage = FlutterSecureStorage();
 
   String? get role => _role;
@@ -83,6 +99,38 @@ class FixoraApi {
     'Accept': 'application/json',
     if (_access case final token?) 'Authorization': 'Bearer $token',
   };
+
+  Future<bool> _refreshAccessToken() {
+    final active = _refreshing;
+    if (active != null) return active;
+    final operation = _performRefresh();
+    _refreshing = operation;
+    operation.whenComplete(() => _refreshing = null);
+    return operation;
+  }
+
+  Future<bool> _performRefresh() async {
+    final token = _refresh;
+    if (token == null) return false;
+    try {
+      final response = await http
+          .post(
+            _url('auth/refresh/'),
+            headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
+            body: jsonEncode({'refresh': token}),
+          )
+          .timeout(_timeout);
+      final result = _read(response);
+      _access = result['access'] as String;
+      _refresh = result['refresh'] as String;
+      await _storage.write(key: 'fixora.access', value: _access);
+      await _storage.write(key: 'fixora.refresh', value: _refresh);
+      return true;
+    } on Exception {
+      await clearSession();
+      return false;
+    }
+  }
 
   Map<String, dynamic> _read(http.Response response) {
     if (response.statusCode == 204) return {};
@@ -157,6 +205,10 @@ class FixoraApi {
   }
 
   Future<List<ReferenceOption>> references(String path) async {
+    return _references(path, allowRefresh: true);
+  }
+
+  Future<List<ReferenceOption>> _references(String path, {required bool allowRefresh}) async {
     var page = 1;
     final options = <ReferenceOption>[];
     while (true) {
@@ -168,7 +220,15 @@ class FixoraApi {
             headers: _headers,
           )
           .timeout(_timeout);
-      final result = _read(response);
+      late Map<String, dynamic> result;
+      try {
+        result = _read(response);
+      } on ApiError catch (error) {
+        if (allowRefresh && error.status == 401 && await _refreshAccessToken()) {
+          return _references(path, allowRefresh: false);
+        }
+        rethrow;
+      }
       options.addAll(
         (result['results'] as List).map(
           (entry) => ReferenceOption.fromJson(entry as Map<String, dynamic>),
@@ -208,7 +268,53 @@ class FixoraApi {
     return (result['results'] as List).map((item) => RequestSummary.fromJson(item as Map<String, dynamic>)).toList();
   }
 
-  Future<Map<String, dynamic>> history(int id) async => _read(await http.get(_url('requests/$id/history/'), headers: _headers).timeout(_timeout));
+  Future<void> updateRequest(int id, {required String description}) async {
+    final response = await http.patch(
+      _url('requests/$id/'),
+      headers: {..._headers, 'Content-Type': 'application/json'},
+      body: jsonEncode({'description': description}),
+    ).timeout(_timeout);
+    _read(response);
+  }
+
+  Future<List<dynamic>> history(int id) async {
+    final response = await http
+        .get(_url('requests/$id/history/'), headers: _headers)
+        .timeout(_timeout);
+    if (response.statusCode >= 400) {
+      _read(response);
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! List) {
+      throw const ApiError('The server returned an unexpected timeline.');
+    }
+    return decoded;
+  }
+
+  Future<List<AttachmentItem>> attachments(int id) async {
+    final response = await http.get(_url('requests/$id/attachments/'), headers: _headers).timeout(_timeout);
+    if (response.statusCode >= 400) {
+      _read(response);
+    }
+    final result = jsonDecode(response.body);
+    if (result is! List) {
+      throw const ApiError('The server returned unexpected evidence data.');
+    }
+    return result
+        .map((item) => AttachmentItem.fromJson(item as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<Uint8List> attachmentContent(int requestId, int attachmentId) async {
+    final response = await http.get(
+      _url('requests/$requestId/attachments/$attachmentId/content/'),
+      headers: _headers,
+    ).timeout(_timeout);
+    if (response.statusCode >= 400) {
+      _read(response);
+    }
+    return response.bodyBytes;
+  }
 
   Future<void> acknowledge(int id) async { _read(await http.post(_url('requests/$id/acknowledge/'), headers: _headers).timeout(_timeout)); }
 
@@ -234,4 +340,13 @@ class FixoraApi {
   Future<void> markNotificationRead(int id) async { _read(await http.post(_url('notifications/$id/read/'), headers: _headers).timeout(_timeout)); }
 
   Future<Map<String, dynamic>> profile() async => _read(await http.get(_url('me/'), headers: _headers).timeout(_timeout));
+
+  Future<void> updateProfile(String displayName) async {
+    final response = await http.patch(
+      _url('me/'),
+      headers: {..._headers, 'Content-Type': 'application/json'},
+      body: jsonEncode({'display_name': displayName}),
+    ).timeout(_timeout);
+    _read(response);
+  }
 }

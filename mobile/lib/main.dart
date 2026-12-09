@@ -64,6 +64,7 @@ class _RequestScreenState extends State<RequestScreen> {
   final _username = TextEditingController();
   final _password = TextEditingController();
   final _description = TextEditingController();
+  final _workNote = TextEditingController();
   bool _signedIn = false;
   bool _busy = false;
   int _tab = 0;
@@ -73,6 +74,8 @@ class _RequestScreenState extends State<RequestScreen> {
   int? _room;
   int? _category;
   XFile? _photo;
+  XFile? _completionPhoto;
+  RequestSummary? _selectedTask;
   List<ReferenceOption> _buildings = [];
   List<ReferenceOption> _rooms = [];
   List<ReferenceOption> _categories = [];
@@ -90,6 +93,7 @@ class _RequestScreenState extends State<RequestScreen> {
     _username.dispose();
     _password.dispose();
     _description.dispose();
+    _workNote.dispose();
     super.dispose();
   }
 
@@ -217,6 +221,17 @@ class _RequestScreenState extends State<RequestScreen> {
               ),
             ],
           )
+        : _signedIn && _api.role == 'technician'
+        ? NavigationBar(
+            selectedIndex: _tab,
+            onDestinationSelected: (value) => setState(() => _tab = value),
+            destinations: const [
+              NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
+              NavigationDestination(icon: Icon(Icons.assignment_outlined), selectedIcon: Icon(Icons.assignment), label: 'Tasks'),
+              NavigationDestination(icon: Icon(Icons.notifications_none), selectedIcon: Icon(Icons.notifications), label: 'Notifications'),
+              NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Profile'),
+            ],
+          )
         : null,
   );
 
@@ -232,6 +247,11 @@ class _RequestScreenState extends State<RequestScreen> {
       ],
     ),
     actions: [
+      IconButton(
+        tooltip: 'Profile',
+        onPressed: _busy ? null : () => _perform(() => _showProfile(context)),
+        icon: const Icon(Icons.person_outline),
+      ),
       IconButton(
         tooltip: 'Sign out',
         onPressed: _busy
@@ -343,7 +363,29 @@ class _RequestScreenState extends State<RequestScreen> {
     return _newRequestView(context);
   }
 
-  Widget _technicianView(BuildContext context) => _page([
+  Widget _technicianView(BuildContext context) {
+    if (_tab == 2) return _technicianNotificationsView(context);
+    if (_tab == 3) return _technicianProfileView(context);
+    if (_tab == 0) return _technicianHomeView(context);
+    return _technicianTasksView(context);
+  }
+
+  Widget _technicianHomeView(BuildContext context) => _page([
+    Text('Technician home', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+    const SizedBox(height: 6),
+    const Text('Your assigned maintenance work at a glance.'),
+    const SizedBox(height: 20),
+    Card(child: Padding(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('${_requests.length}', style: Theme.of(context).textTheme.displaySmall?.copyWith(fontWeight: FontWeight.w800)),
+      const Text('Assigned tasks'),
+      const SizedBox(height: 14),
+      FilledButton.icon(onPressed: () => setState(() => _tab = 1), icon: const Icon(Icons.assignment_outlined), label: const Text('Open tasks')),
+    ]))),
+    const SizedBox(height: 16),
+    if (_notifications.isNotEmpty) Text('${_notifications.where((item) => !item.read).length} unread notifications', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+  ]);
+
+  Widget _technicianTasksView(BuildContext context) => _page([
     Text('Technician tasks', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
     const Text('Assigned work from your queue'),
     if (_requests.isEmpty)
@@ -353,13 +395,121 @@ class _RequestScreenState extends State<RequestScreen> {
         child: ListTile(
           leading: const CircleAvatar(child: Icon(Icons.build_outlined)),
           title: Text(item.reference, style: const TextStyle(fontWeight: FontWeight.w700)),
-          subtitle: Text(item.description, maxLines: 2, overflow: TextOverflow.ellipsis),
-          trailing: Chip(label: Text(item.status)),
+          subtitle: Text('${item.roomName} · ${item.categoryName}\n${item.description}', maxLines: 3, overflow: TextOverflow.ellipsis),
+          trailing: Chip(label: Text(item.status.replaceAll('_', ' '))),
+          selected: _selectedTask?.id == item.id,
+          onTap: () => setState(() => _selectedTask = item),
         ),
       )),
+    if (_selectedTask != null) ...[
+      const SizedBox(height: 16),
+      Text('Actions for ${_selectedTask!.reference}', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+      const SizedBox(height: 10),
+      Text('${_selectedTask!.roomName} · ${_selectedTask!.categoryName} · Priority: ${_selectedTask!.priority}', style: Theme.of(context).textTheme.bodyMedium),
+      const SizedBox(height: 8),
+      Text(_selectedTask!.description),
+      const SizedBox(height: 10),
+      _evidenceGallery(_selectedTask!.id),
+      const SizedBox(height: 10),
+      _taskHistory(_selectedTask!.id),
+      const SizedBox(height: 10),
+      TextField(controller: _workNote, minLines: 2, maxLines: 4, decoration: const InputDecoration(labelText: 'Progress or completion note')),
+      const SizedBox(height: 10),
+      OutlinedButton.icon(
+        onPressed: _busy ? null : () => _perform(() async {
+          final photo = await ImagePicker().pickImage(source: ImageSource.gallery);
+          if (mounted && photo != null) setState(() => _completionPhoto = photo);
+        }),
+        icon: const Icon(Icons.add_a_photo_outlined),
+        label: Text(_completionPhoto == null ? 'Add completion photo' : _completionPhoto!.name),
+      ),
+      const SizedBox(height: 10),
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        FilledButton.icon(
+          onPressed: _busy ? null : () => _perform(() async {
+            await _api.startRequest(_selectedTask!.id);
+            await _loadInbox();
+          }),
+          icon: const Icon(Icons.play_arrow), label: const Text('Start work'),
+        ),
+        OutlinedButton.icon(
+          onPressed: _busy || _workNote.text.trim().isEmpty ? null : () => _perform(() async {
+            await _api.addProgress(_selectedTask!.id, _workNote.text.trim());
+            _workNote.clear();
+            await _loadInbox();
+          }),
+          icon: const Icon(Icons.note_add_outlined), label: const Text('Save progress'),
+        ),
+        FilledButton.icon(
+          onPressed: _busy || _completionPhoto == null || _workNote.text.trim().isEmpty ? null : () => _perform(() async {
+            await _api.completeRequest(_selectedTask!.id, _workNote.text.trim(), _completionPhoto!);
+            _workNote.clear();
+            _completionPhoto = null;
+            await _loadInbox();
+          }),
+          icon: const Icon(Icons.check_circle_outline), label: const Text('Complete task'),
+        ),
+      ]),
+    ],
     const SizedBox(height: 12),
+    if (_notifications.isNotEmpty) ...[
+      Text('Notifications', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+      ..._notifications.take(5).map((item) => ListTile(
+        dense: true,
+        leading: Icon(item.read ? Icons.notifications_none : Icons.notifications_active),
+        title: Text(item.kind),
+        subtitle: Text(item.reference),
+        onTap: item.read ? null : () => _perform(() async { await _api.markNotificationRead(item.id); await _loadInbox(); }),
+      )),
+      const SizedBox(height: 8),
+    ],
     OutlinedButton.icon(onPressed: _busy ? null : () => _perform(_loadInbox), icon: const Icon(Icons.refresh), label: const Text('Refresh assigned tasks')),
   ]);
+
+  Widget _technicianNotificationsView(BuildContext context) => _page([
+    Text('Notifications', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+    const SizedBox(height: 6),
+    const Text('Assignment and request updates.'),
+    const SizedBox(height: 18),
+    if (_notifications.isEmpty) _empty(context, Icons.notifications_none, 'No notifications', 'New assignments and updates will appear here.'),
+    ..._notifications.map((item) => Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: ListTile(
+        leading: Icon(item.read ? Icons.notifications_none : Icons.notifications_active),
+        title: Text(item.kind),
+        subtitle: Text(item.reference),
+        onTap: item.read ? null : () => _perform(() async { await _api.markNotificationRead(item.id); await _loadInbox(); }),
+      ),
+    )),
+  ]);
+
+  Widget _technicianProfileView(BuildContext context) => _page([
+    Text('Profile', style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800)),
+    const SizedBox(height: 8),
+    const Text('Manage your technician account.'),
+    const SizedBox(height: 18),
+    Card(child: Padding(padding: const EdgeInsets.all(20), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const Icon(Icons.person_outline, size: 48),
+      const SizedBox(height: 12),
+      OutlinedButton.icon(onPressed: _busy ? null : () => _perform(() => _showProfile(context)), icon: const Icon(Icons.edit_outlined), label: const Text('Edit profile')),
+    ]))),
+  ]);
+
+  Widget _taskHistory(int requestId) => FutureBuilder<List<dynamic>>(
+    future: _api.history(requestId),
+    builder: (context, snapshot) {
+      if (snapshot.connectionState == ConnectionState.waiting) return const LinearProgressIndicator();
+      if (snapshot.hasError) return const Text('Work history could not be loaded.');
+      final events = snapshot.data ?? const <dynamic>[];
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Status history', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+          ...events.map((event) => Text('${event['from_status'] ?? 'New'} → ${event['to_status'] ?? 'Updated'} · ${event['created_at'] ?? ''}')),
+        ],
+      );
+    },
+  );
 
   Widget _page(List<Widget> children) => ListView(
     key: ValueKey(_tab),
@@ -629,11 +779,65 @@ class _RequestScreenState extends State<RequestScreen> {
     ),
   );
 
+  Future<void> _showProfile(BuildContext context) async {
+    final profile = await _api.profile();
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (_) => ProfileDialog(
+        initialName: '${profile['display_name'] ?? ''}',
+        onSave: _api.updateProfile,
+      ),
+    );
+  }
+
+  Widget _evidenceGallery(int requestId) => FutureBuilder<List<AttachmentItem>>(
+    future: _api.attachments(requestId),
+    builder: (context, snapshot) {
+      if (snapshot.connectionState == ConnectionState.waiting) {
+        return const LinearProgressIndicator();
+      }
+      if (snapshot.hasError) {
+        return const Text('Evidence could not be loaded.');
+      }
+      final items = snapshot.data ?? const <AttachmentItem>[];
+      if (items.isEmpty) return const Text('No evidence photos available.');
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Evidence photos', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 150,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: items.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 10),
+              itemBuilder: (context, index) => FutureBuilder<Uint8List>(
+                future: _api.attachmentContent(requestId, items[index].id),
+                builder: (context, image) {
+                  if (!image.hasData) return const SizedBox(width: 190, child: Center(child: CircularProgressIndicator()));
+                  return ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: Image.memory(image.data!, width: 190, height: 150, fit: BoxFit.cover, semanticLabel: '${items[index].purpose} evidence'),
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
+      );
+    },
+  );
+
   Future<void> _showRequest(BuildContext context, RequestSummary item) =>
       showModalBottomSheet<void>(
         context: context,
         showDragHandle: true,
-        builder: (context) => Padding(
+        isScrollControlled: true,
+        builder: (context) => FutureBuilder<List<dynamic>>(
+        future: _api.history(item.id),
+        builder: (context, AsyncSnapshot<List<dynamic>> snapshot) => Padding(
           padding: const EdgeInsets.fromLTRB(22, 4, 22, 28),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -651,6 +855,48 @@ class _RequestScreenState extends State<RequestScreen> {
                 item.description,
                 style: Theme.of(context).textTheme.bodyLarge,
               ),
+              const SizedBox(height: 14),
+              _evidenceGallery(item.id),
+              const SizedBox(height: 14),
+              Text('Status timeline', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+              const SizedBox(height: 6),
+              if (snapshot.connectionState == ConnectionState.waiting)
+                const LinearProgressIndicator()
+              else if (snapshot.hasError)
+                const Text('Timeline could not be loaded.')
+              else
+              if (snapshot.data case final events? when events.isNotEmpty)
+                for (final rawEvent in events)
+                  if (rawEvent is Map<String, dynamic>)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: Text('${rawEvent['to_status'] ?? rawEvent['status'] ?? 'Update'} · ${rawEvent['created_at'] ?? ''}'),
+                    )
+              else
+                const Text('No timeline entries yet.'),
+              if (item.status == 'completed') ...[
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: _busy ? null : () => _perform(() async {
+                    await _api.acknowledge(item.id);
+                    if (context.mounted) Navigator.pop(context);
+                    await _loadInbox();
+                  }),
+                  icon: const Icon(Icons.thumb_up_alt_outlined),
+                  label: const Text('Acknowledge resolution'),
+                ),
+              ],
+              if (item.status == 'submitted') ...[
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : () async {
+                    Navigator.pop(context);
+                    await _editRequest(item);
+                  },
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text('Edit request'),
+                ),
+              ],
               const SizedBox(height: 16),
               OutlinedButton.icon(
                 onPressed: () => Navigator.pop(context),
@@ -659,6 +905,126 @@ class _RequestScreenState extends State<RequestScreen> {
               ),
             ],
           ),
+          ),
         ),
       );
+
+  Future<void> _editRequest(RequestSummary item) async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => EditRequestDialog(
+        initialDescription: item.description,
+        onSave: (description) => _api.updateRequest(item.id, description: description),
+      ),
+    );
+    await _loadInbox();
+  }
+}
+
+class ProfileDialog extends StatefulWidget {
+  const ProfileDialog({required this.initialName, required this.onSave, super.key});
+  final String initialName;
+  final Future<void> Function(String) onSave;
+
+  @override
+  State<ProfileDialog> createState() => _ProfileDialogState();
+}
+
+class _ProfileDialogState extends State<ProfileDialog> {
+  late final TextEditingController _controller = TextEditingController(text: widget.initialName);
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final value = _controller.text.trim();
+    if (value.isEmpty) {
+      setState(() => _error = 'Enter a display name.');
+      return;
+    }
+    setState(() { _saving = true; _error = null; });
+    try {
+      await widget.onSave(value);
+      if (mounted) Navigator.pop(context);
+    } on ApiError catch (error) {
+      if (mounted) setState(() { _saving = false; _error = error.message; });
+    } on Exception {
+      if (mounted) setState(() { _saving = false; _error = 'Could not save the profile.'; });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Profile'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TextField(controller: _controller, decoration: const InputDecoration(labelText: 'Display name')),
+        if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
+      ],
+    ),
+    actions: [
+      TextButton(onPressed: _saving ? null : () => Navigator.pop(context), child: const Text('Cancel')),
+      FilledButton(onPressed: _saving ? null : _save, child: Text(_saving ? 'Saving...' : 'Save')),
+    ],
+  );
+}
+
+class EditRequestDialog extends StatefulWidget {
+  const EditRequestDialog({required this.initialDescription, required this.onSave, super.key});
+  final String initialDescription;
+  final Future<void> Function(String) onSave;
+
+  @override
+  State<EditRequestDialog> createState() => _EditRequestDialogState();
+}
+
+class _EditRequestDialogState extends State<EditRequestDialog> {
+  late final TextEditingController _controller = TextEditingController(text: widget.initialDescription);
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final value = _controller.text.trim();
+    if (value.isEmpty) {
+      setState(() => _error = 'Enter a description.');
+      return;
+    }
+    setState(() { _saving = true; _error = null; });
+    try {
+      await widget.onSave(value);
+      if (mounted) Navigator.pop(context);
+    } on ApiError catch (error) {
+      if (mounted) setState(() { _saving = false; _error = error.message; });
+    } on Exception {
+      if (mounted) setState(() { _saving = false; _error = 'Could not save the request.'; });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Edit request'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TextField(controller: _controller, minLines: 3, maxLines: 6, maxLength: 2000, decoration: const InputDecoration(labelText: 'Description')),
+        if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
+      ],
+    ),
+    actions: [
+      TextButton(onPressed: _saving ? null : () => Navigator.pop(context), child: const Text('Cancel')),
+      FilledButton(onPressed: _saving ? null : _save, child: Text(_saving ? 'Saving...' : 'Save changes')),
+    ],
+  );
 }

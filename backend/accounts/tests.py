@@ -136,7 +136,7 @@ class AuthenticationTests(TestCase):
         self.assertEqual(denied.status_code, 200)
         self.assertNotIn("_auth_user_id", self.client.session)
         allowed = self.client.post(login, {"username": self.admin.username, "password": self.password})
-        self.assertRedirects(allowed, profile)
+        self.assertRedirects(allowed, reverse("operations-dashboard"))
         response = self.client.post(profile, {"display_name": "Dispatcher", "role": Role.REQUESTER})
         self.assertRedirects(response, profile)
         self.admin.refresh_from_db()

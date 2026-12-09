@@ -14,51 +14,94 @@
         <p class="wrap-anywhere text-sm leading-6 whitespace-pre-wrap">{{ service_request.description }}</p>
         <dl class="grid gap-4 border-t border-slate-200 pt-4 text-sm sm:grid-cols-2">
             <div><dt class="font-semibold">Location</dt><dd class="mt-1 text-slate-600">{{ service_request.room.building.name }} / {{ service_request.room.name }}</dd></div>
+            <div><dt class="font-semibold">Category</dt><dd class="mt-1 text-slate-600">{{ service_request.category.name }}</dd></div>
             <div><dt class="font-semibold">Requester</dt><dd class="mt-1 wrap-anywhere text-slate-600">{{ service_request.requester.username }}</dd></div>
             <div><dt class="font-semibold">Priority</dt><dd class="mt-1 text-slate-600">{{ service_request.get_priority_display }}</dd></div>
+            <div><dt class="font-semibold">Assigned technician</dt><dd class="mt-1 wrap-anywhere text-slate-600">{% if assigned_technician %}{{ assigned_technician.display_name|default:assigned_technician.username }}{% else %}Unassigned{% endif %}</dd></div>
         </dl>
     </section>
-    <section class="panel space-y-4 p-5 sm:p-6" aria-labelledby="actions-heading">
+    <section class="account-form panel space-y-4 p-5 sm:p-6" aria-labelledby="actions-heading">
         <h2 id="actions-heading" class="section-title">Manage request</h2>
-        {% if service_request.status == 'submitted' %}
+        {% if form.errors %}
+        <div role="alert">
+            {{ form.action.errors }}
+            {{ form.revision.errors }}
+            {% if not can_set_priority or form.action.value != 'priority' %}{{ form.priority.errors }}{% endif %}
+            {% if not can_assign or not has_technicians or form.action.value != 'assign' %}{{ form.technician.errors }}{% endif %}
+        </div>
+        {% endif %}
+        {% if can_review %}
         <form method="post">
             {% csrf_token %}
             <input type="hidden" name="action" value="review">
+            <input type="hidden" name="revision" value="{{ dispatch_revision }}">
             <button class="button w-full">Move to review</button>
         </form>
         {% endif %}
+        {% if can_set_priority %}
         <form method="post" class="space-y-2">
             {% csrf_token %}
             <input type="hidden" name="action" value="priority">
-            <label for="priority" class="block text-sm font-semibold">Priority</label>
-            <select id="priority" name="priority" class="control w-full">
-                {% for value,label in priorities %}
-                <option value="{{ value }}" {% if value == service_request.priority %}selected{% endif %}>{{ label }}</option>
-                {% endfor %}
-            </select>
+            <input type="hidden" name="revision" value="{{ dispatch_revision }}">
+            {{ priority_field.as_field_group }}
             <button class="button-secondary w-full">Save priority</button>
         </form>
+        {% endif %}
+        {% if can_assign %}
+        {% if has_technicians %}
         <form method="post" class="space-y-2">
             {% csrf_token %}
             <input type="hidden" name="action" value="assign">
-            <label for="technician" class="block text-sm font-semibold">Technician</label>
-            <select id="technician" name="technician" class="control w-full" required>
-                <option value="">Select a technician</option>
-                {% for tech in technicians %}
-                <option value="{{ tech.pk }}">{{ tech.get_full_name|default:tech.username }}</option>
-                {% endfor %}
-            </select>
-            <button class="button-secondary w-full">Assign</button>
+            <input type="hidden" name="revision" value="{{ dispatch_revision }}">
+            {{ technician_field.as_field_group }}
+            <button class="button-secondary w-full">{% if assigned_technician %}Reassign technician{% else %}Assign technician{% endif %}</button>
         </form>
-        {% if service_request.status == 'completed' %}
+        {% else %}
+        <p class="text-sm text-slate-600">No active technicians are available for assignment.</p>
+        {% endif %}
+        {% endif %}
+        {% if can_close %}
+        <p class="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">Requester acknowledged this request on {{ service_request.acknowledged_at|date:"Y-m-d H:i" }}.</p>
         <form method="post">
             {% csrf_token %}
             <input type="hidden" name="action" value="close">
+            <input type="hidden" name="revision" value="{{ dispatch_revision }}">
             <button class="button w-full">Close acknowledged request</button>
         </form>
+        {% elif service_request.status == 'completed' %}
+        <p class="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">Waiting for the requester to acknowledge the completed work before closure.</p>
+        {% elif service_request.status == 'closed' %}
+        <p class="text-sm text-slate-600">This request is closed.</p>
         {% endif %}
     </section>
 </div>
+<section class="panel mt-5 p-5 sm:p-6" aria-labelledby="evidence-heading">
+    <h2 id="evidence-heading" class="section-title">Evidence photos</h2>
+    <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {% for attachment in service_request.attachments.all %}
+        <figure class="overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
+            <a href="{% url 'operations-request-attachment' service_request.pk attachment.pk %}" target="_blank" rel="noopener">
+                <img src="{% url 'operations-request-attachment' service_request.pk attachment.pk %}" alt="{{ attachment.purpose }} evidence" class="aspect-video w-full object-cover">
+            </a>
+            <figcaption class="px-3 py-2 text-sm text-slate-700">{{ attachment.get_purpose_display }} · {{ attachment.created_at|date:"Y-m-d H:i" }}</figcaption>
+        </figure>
+        {% empty %}
+        <p class="text-sm text-slate-600">No evidence photos are available.</p>
+        {% endfor %}
+    </div>
+</section>
+<section class="panel mt-5 p-5 sm:p-6" aria-labelledby="work-notes-heading">
+    <h2 id="work-notes-heading" class="section-title">Technician work notes</h2>
+    <ul class="event-list">
+        {% for note in work_notes %}
+        <li>
+            <p class="font-semibold">{{ note.get_kind_display }}</p>
+            <p class="text-xs text-slate-600">{{ note.created_at|date:"Y-m-d H:i" }} &middot; {{ note.author.display_name|default:note.author.username }}</p>
+            <p class="whitespace-pre-wrap">{{ note.note }}</p>
+        </li>
+        {% empty %}<li class="text-slate-600">No work notes have been recorded.</li>{% endfor %}
+    </ul>
+</section>
 <div class="grid gap-5 lg:grid-cols-2">
     <section class="panel p-5 sm:p-6" aria-labelledby="history-heading">
         <h2 id="history-heading" class="section-title">Status history</h2>

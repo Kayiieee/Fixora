@@ -11,10 +11,20 @@ from .models import (
     ServiceRequest, Status, StatusHistory, UpdateKind,
 )
 
+PRIORITY_LOCKED_STATUSES = (Status.COMPLETED, Status.CLOSED)
+ASSIGNABLE_STATUSES = (Status.UNDER_REVIEW, Status.ASSIGNED)
+
 
 class WorkflowConflict(APIException):
     status_code = 409
     default_code = "workflow_conflict"
+
+
+def _lock_request_for_dispatch(request_id, expected_updated_at):
+    request = ServiceRequest.objects.select_for_update().get(pk=request_id)
+    if expected_updated_at is not None and request.updated_at != expected_updated_at:
+        raise WorkflowConflict("This request changed since you opened it. Review the current details before trying again.")
+    return request
 
 
 def _transition(request, actor, target):
@@ -28,9 +38,9 @@ def _transition(request, actor, target):
     )
 
 
-def review_request(*, request_id, actor):
+def review_request(*, request_id, actor, expected_updated_at=None):
     with transaction.atomic():
-        request = ServiceRequest.objects.select_for_update().get(pk=request_id)
+        request = _lock_request_for_dispatch(request_id, expected_updated_at)
         if request.status != Status.SUBMITTED:
             raise WorkflowConflict("Only submitted requests can enter review.")
         _transition(request, actor, Status.UNDER_REVIEW)
@@ -38,11 +48,11 @@ def review_request(*, request_id, actor):
         return request
 
 
-def set_priority(*, request_id, actor, priority):
+def set_priority(*, request_id, actor, priority, expected_updated_at=None):
     with transaction.atomic():
-        request = ServiceRequest.objects.select_for_update().get(pk=request_id)
-        if request.status in (Status.COMPLETED, Status.CLOSED):
-            raise WorkflowConflict("Closed work cannot change priority.")
+        request = _lock_request_for_dispatch(request_id, expected_updated_at)
+        if request.status in PRIORITY_LOCKED_STATUSES:
+            raise WorkflowConflict("Priority cannot change after work is completed.")
         old = request.priority
         request.priority = priority
         request.save(update_fields=["priority", "updated_at"])
@@ -50,14 +60,14 @@ def set_priority(*, request_id, actor, priority):
         return request
 
 
-def assign_request(*, request_id, actor, technician_id):
+def assign_request(*, request_id, actor, technician_id, expected_updated_at=None):
     with transaction.atomic():
-        request = ServiceRequest.objects.select_for_update().get(pk=request_id)
+        request = _lock_request_for_dispatch(request_id, expected_updated_at)
+        if request.status not in ASSIGNABLE_STATUSES:
+            raise WorkflowConflict("Technicians can be assigned while a request is under review or assigned.")
         technician = User.objects.select_for_update().filter(pk=technician_id, role=Role.TECHNICIAN, is_active=True).first()
         if technician is None:
             raise ValidationError({"technician": "Select an active technician."})
-        if request.status not in (Status.UNDER_REVIEW, Status.ASSIGNED):
-            raise WorkflowConflict("Only requests under review can be assigned.")
         active = request.assignments.filter(ended_at__isnull=True).first()
         if active and active.technician_id != technician.pk:
             active.ended_at = timezone.now()
@@ -65,6 +75,8 @@ def assign_request(*, request_id, actor, technician_id):
         assignment, _ = Assignment.objects.get_or_create(request=request, technician=technician, ended_at=None, defaults={"assigned_by": actor})
         if request.status != Status.ASSIGNED:
             _transition(request, actor, Status.ASSIGNED)
+        else:
+            request.save(update_fields=["updated_at"])
         Notification.objects.get_or_create(recipient=technician, request=request, kind=NotificationKind.ASSIGNMENT, event_key=f"assignment:{assignment.pk}")
         AuditEvent.objects.create(request=request, actor=actor, action="request.assigned", target_type="assignment", target_id=str(assignment.pk), metadata={"technician_id": technician.pk})
         return assignment
@@ -128,9 +140,9 @@ def acknowledge_request(*, request_id, actor):
         return request
 
 
-def close_request(*, request_id, actor):
+def close_request(*, request_id, actor, expected_updated_at=None):
     with transaction.atomic():
-        request = ServiceRequest.objects.select_for_update().get(pk=request_id)
+        request = _lock_request_for_dispatch(request_id, expected_updated_at)
         if request.status != Status.COMPLETED or request.acknowledged_at is None:
             raise WorkflowConflict("A completed request must be acknowledged before closure.")
         request.closed_at = timezone.now()
