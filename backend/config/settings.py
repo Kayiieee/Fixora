@@ -152,6 +152,7 @@ AUTH_PASSWORD_VALIDATORS = [
 LANGUAGE_CODE = 'en-us'
 
 TIME_ZONE = 'UTC'
+REPORT_TIME_ZONE = env('REPORT_TIME_ZONE', default='Asia/Manila')
 
 USE_I18N = True
 

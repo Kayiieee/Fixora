@@ -31,6 +31,13 @@ Base path is `/api/v1/`. Endpoints use DRF. Roles are R requester, A maintenance
 | GET audit/ | A | Paginated administrative audit trail |
 | GET schema/, docs/ | Approved access | OpenAPI document and Swagger UI |
 
+## Monitoring filters
+
+- Reports and audit accept optional `date_from` and `date_to` calendar dates in `YYYY-MM-DD` format, and optional `building` and `category` codes. Both dates are inclusive in `REPORT_TIME_ZONE`, which defaults to Asia/Manila. An omitted date leaves that end of the period open. Invalid filters return HTTP 400.
+- Pending reports count requests currently Submitted, Under Review, Assigned, or In Progress and filter by submission date. Workload also filters by submission date and counts current assignments for active technicians on Assigned or In Progress requests. Pass an optional `technician` ID to limit the workload response to that technician.
+- Completed and turnaround reports filter by completion date and include Completed and Closed requests with a completion timestamp. Turnaround measures elapsed time from submission to completion. The API returns `null` for an empty average and `0.0` for a zero-duration average.
+- Audit filters by event date. Building or category filters include only events linked to matching requests. Audit returns the total count, next and previous page links, and results ordered by event time and ID, newest first. It accepts `page` and `page_size`, with a default and maximum page size of 100. Individual audit entries keep the same fields.
+
 ## Phase 4 authentication contract
 
 - Login accepts JSON `{"username":"your-username","password":"your-password"}`. Success returns `access`, `refresh`, `access_expires_at`, `refresh_expires_at` and `profile`. Profile contains `id`, `username`, `display_name` and `role`. Invalid credentials return HTTP 401.

@@ -1,10 +1,11 @@
 from uuid import UUID
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.db.models import Avg, Count, DurationField, ExpressionWrapper, F, OuterRef, Q, Subquery
+from django.db.models import Count, OuterRef, Q, Subquery
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -17,8 +18,8 @@ from facilities.models import Building
 
 from .access import visible_request_children, visible_requests
 from .evidence import PREVIEW_SIZE, evidence_storage, open_evidence_preview
-from .forms import DispatchForm
-from .models import Assignment, Attachment, AuditEvent, MaintenanceUpdate, Priority, ServiceRequest, Status
+from .forms import DispatchForm, ReportFiltersForm
+from .models import Assignment, Attachment, MaintenanceUpdate, Priority, ServiceRequest, Status
 from .workflow import (
     ASSIGNABLE_STATUSES, PRIORITY_LOCKED_STATUSES, WorkflowConflict,
     assign_request, close_request, review_request, set_priority,
@@ -185,6 +186,32 @@ def request_attachment(request, pk, file_id, *, preview=False):
 @login_required
 def reports(request):
     _admin(request)
-    completed = ServiceRequest.objects.filter(status__in=[Status.COMPLETED, Status.CLOSED], completed_at__isnull=False)
-    turnaround = completed.annotate(duration=ExpressionWrapper(F("completed_at") - F("submitted_at"), output_field=DurationField())).aggregate(value=Avg("duration"))["value"]
-    return render(request, "maintenance/reports.html", {"pending": ServiceRequest.objects.filter(status__in=[Status.SUBMITTED, Status.UNDER_REVIEW, Status.ASSIGNED, Status.IN_PROGRESS]).count(), "completed": completed.count(), "average_turnaround": turnaround, "workload": Assignment.objects.filter(ended_at__isnull=True).values("technician__username").annotate(total=Count("id")).order_by("-total", "technician__username"), "audits": AuditEvent.objects.select_related("actor", "request").order_by("-created_at")[:50]})
+    form = ReportFiltersForm(request.GET)
+    context = {"filter_form": form, "report_timezone": settings.REPORT_TIME_ZONE}
+    if not form.is_valid():
+        return render(request, "maintenance/reports.html", context, status=400)
+
+    scope = form.report_scope()
+    technician = form.cleaned_data["technician"]
+    audit_page = Paginator(scope.audit_events(), 25).get_page(request.GET.get("page"))
+    parameters = {name: request.GET[name] for name, value in form.cleaned_data.items() if value is not None}
+    parameters["page"] = audit_page.number
+    if technician:
+        assignments = scope.active_assignments().filter(technician=technician).select_related(
+            "request__room__building", "request__category",
+        ).order_by("-request__submitted_at", "-request_id")
+        workload_page = Paginator(assignments, 25).get_page(request.GET.get("workload_page"))
+        parameters["workload_page"] = workload_page.number
+        context["workload_page"] = workload_page
+
+    turnaround = scope.turnaround()
+    context.update(
+        pending=scope.pending_requests().count(),
+        completed=turnaround["count"],
+        average_turnaround=turnaround["average"],
+        workload=scope.workload(),
+        technician=technician,
+        audit_page=audit_page,
+        parameters=parameters,
+    )
+    return render(request, "maintenance/reports.html", context)

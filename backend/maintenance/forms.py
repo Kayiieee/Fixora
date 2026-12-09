@@ -1,8 +1,10 @@
 from django import forms
 
 from accounts.models import Role, User
+from facilities.models import Building, Category
 
 from .models import Priority
+from .reporting import ReportScope
 
 
 class TechnicianChoiceField(forms.ModelChoiceField):
@@ -47,3 +49,38 @@ class DispatchForm(forms.Form):
                 self.fields["priority"].required = True
             elif action == "assign":
                 self.fields["technician"].required = True
+
+
+class ReportFiltersForm(forms.Form):
+    date_from = forms.DateField(
+        label="From date", required=False, input_formats=["%Y-%m-%d"],
+        widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date", "class": "control w-full"}),
+    )
+    date_to = forms.DateField(
+        label="Through date", required=False, input_formats=["%Y-%m-%d"],
+        widget=forms.DateInput(format="%Y-%m-%d", attrs={"type": "date", "class": "control w-full"}),
+    )
+    building = forms.ModelChoiceField(
+        queryset=Building.objects.order_by("code"), to_field_name="code", required=False,
+        empty_label="All buildings", widget=forms.Select(attrs={"class": "control w-full"}),
+    )
+    category = forms.ModelChoiceField(
+        queryset=Category.objects.order_by("code"), to_field_name="code", required=False,
+        empty_label="All categories", widget=forms.Select(attrs={"class": "control w-full"}),
+    )
+    technician = forms.ModelChoiceField(
+        queryset=User.objects.filter(role=Role.TECHNICIAN), required=False,
+        widget=forms.HiddenInput,
+    )
+
+    def clean(self):
+        fields = super().clean()
+        first, last = fields.get("date_from"), fields.get("date_to")
+        if first and last and last < first:
+            self.add_error("date_to", "Enter a through date on or after the from date.")
+        return fields
+
+    def report_scope(self):
+        return ReportScope(**{
+            name: self.cleaned_data[name] for name in ("date_from", "date_to", "building", "category")
+        })
