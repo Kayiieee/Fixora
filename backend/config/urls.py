@@ -49,6 +49,10 @@ urlpatterns = [
     path('operations/reports/', reports, name='operations-reports'),
     path('operations/requests/<int:pk>/', request_detail, name='operations-request-detail'),
     path('operations/requests/<int:pk>/attachments/<int:file_id>/', request_attachment, name='operations-request-attachment'),
+    path(
+        'operations/requests/<int:pk>/attachments/<int:file_id>/preview/',
+        request_attachment, {'preview': True}, name='operations-request-attachment-preview',
+    ),
     path('admin/', admin.site.urls),
     path('accounts/login/', AdministratorLoginView.as_view(), name='administrator_login'),
     path('accounts/logout/', LogoutView.as_view(), name='administrator_logout'),

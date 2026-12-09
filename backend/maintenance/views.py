@@ -8,15 +8,15 @@ from django.db.models import Avg, Count, DurationField, ExpressionWrapper, F, Ou
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.views.decorators.http import require_http_methods
+from django.views.decorators.http import require_http_methods, require_safe
 from rest_framework.exceptions import ValidationError
 
 from accounts.models import Role
 from accounts.permissions import has_role
 from facilities.models import Building
 
-from .access import visible_requests
-from .evidence import evidence_storage
+from .access import visible_request_children, visible_requests
+from .evidence import PREVIEW_SIZE, evidence_storage, open_evidence_preview
 from .forms import DispatchForm
 from .models import Assignment, Attachment, AuditEvent, MaintenanceUpdate, Priority, ServiceRequest, Status
 from .workflow import (
@@ -138,6 +138,8 @@ def request_detail(request, pk):
         "maintenance/request_detail.html",
         {
             "service_request": service_request,
+            "preview_width": PREVIEW_SIZE[0],
+            "preview_height": PREVIEW_SIZE[1],
             "queue_url": reverse("operations-dashboard", query=queue_parameters),
             "assigned_technician": assignment.technician if assignment else None,
             "work_notes": MaintenanceUpdate.objects.filter(assignment__request=service_request)
@@ -157,15 +159,24 @@ def request_detail(request, pk):
 
 
 @login_required
-def request_attachment(request, pk, file_id):
+@require_safe
+def request_attachment(request, pk, file_id, *, preview=False):
     _admin(request)
-    service_request = get_object_or_404(_queryset(request), pk=pk)
-    attachment = get_object_or_404(Attachment, pk=file_id, request=service_request)
+    attachments = visible_request_children(request.user, Attachment.objects.only("storage_key", "media_type"))
+    attachment = get_object_or_404(attachments, pk=file_id, request_id=pk)
+    storage = evidence_storage()
     try:
-        photo = evidence_storage().open(attachment.storage_key)
-    except FileNotFoundError:
+        if preview:
+            photo = open_evidence_preview(storage, attachment.storage_key)
+        else:
+            photo = storage.open(attachment.storage_key, "rb")
+    except (FileNotFoundError, PermissionError):
         raise Http404 from None
-    response = FileResponse(photo, content_type=attachment.media_type, filename="evidence.jpg")
+    response = FileResponse(
+        photo,
+        content_type="image/jpeg" if preview else attachment.media_type,
+        filename="evidence-preview.jpg" if preview else "evidence.jpg",
+    )
     response["Cache-Control"] = "private, no-store"
     response["X-Content-Type-Options"] = "nosniff"
     return response
