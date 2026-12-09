@@ -6,6 +6,8 @@ from django.contrib.auth.models import Permission
 from django.core.files.base import ContentFile
 from django.test import Client, TestCase
 from django.urls import reverse
+from django.utils import timezone
+from django.utils.html import escape
 from PIL import Image
 from rest_framework.test import APIClient
 
@@ -13,7 +15,7 @@ from accounts.models import Role, User
 from accounts.tokens import create_mobile_session
 from facilities.models import Building, Category, Room
 
-from .models import Priority, ServiceRequest, Status
+from .models import Assignment, Priority, ServiceRequest, Status
 from .workflow import acknowledge_request, add_update, complete_request, start_request
 
 
@@ -60,6 +62,81 @@ class OperationsWebTests(TestCase):
         self.assertEqual(self.request.status, Status.UNDER_REVIEW)
         filtered = self.client.get(reverse("operations-dashboard"), {"status": Status.SUBMITTED})
         self.assertNotContains(filtered, str(self.request.reference))
+
+    def test_queue_paginates_stably_and_finds_older_references(self):
+        self.client.force_login(self.admin)
+        queue = reverse("operations-dashboard")
+        additional = ServiceRequest.objects.bulk_create([
+            ServiceRequest(
+                requester=self.requester, room=self.request.room, category=self.request.category,
+                description=f"Another request mentioning {self.request.reference}",
+            )
+            for _ in range(125)
+        ])
+        ServiceRequest.objects.update(submitted_at=self.request.submitted_at)
+        with self.assertNumQueries(6):
+            first = self.client.get(queue)
+        self.assertEqual(list(first.context["page"]), list(reversed(additional[-25:])))
+        self.assertContains(first, "Showing 1–25 of 126 requests")
+        self.assertLessEqual(len(first.content), 35 * 1024)
+        last = self.client.get(queue, {"page": 6})
+        self.assertEqual(list(last.context["page"]), [self.request])
+        exact = self.client.get(queue, {"q": str(self.request.reference).upper()})
+        self.assertEqual(list(exact.context["page"]), [self.request])
+        partial = self.client.get(queue, {"q": str(self.request.reference)[:8]})
+        self.assertContains(partial, "Showing 1–25 of 126 requests")
+
+    def test_queue_filters_and_page_survive_opening_and_updating_a_request(self):
+        self.client.force_login(self.admin)
+        other_building = Building.objects.create(code="OTHER", name="Other Building")
+        other_room = Room.objects.create(building=other_building, code="1", name="Room 1")
+        fields = {
+            "requester": self.requester, "room": self.request.room, "category": self.request.category,
+            "status": Status.UNDER_REVIEW, "priority": Priority.HIGH, "description": "Broken & loose fixtures",
+        }
+        matching = ServiceRequest.objects.bulk_create([ServiceRequest(**fields) for _ in range(26)])
+        ServiceRequest.objects.bulk_create([
+            ServiceRequest(**(fields | mismatch)) for mismatch in (
+                {"room": other_room}, {"priority": Priority.NORMAL},
+                {"status": Status.SUBMITTED}, {"description": "Different issue"},
+            )
+        ])
+        filters = {"q": "Broken & loose", "status": Status.UNDER_REVIEW, "priority": Priority.HIGH, "building": "WEB"}
+        first = self.client.get(reverse("operations-dashboard", query=filters))
+        second_params = filters | {"page": 2}
+        second_url = reverse("operations-dashboard", query=second_params)
+        self.assertContains(first, escape(second_url.split("?", 1)[1]))
+        self.assertEqual(first.context["counts"], {Status.SUBMITTED: 2, Status.UNDER_REVIEW: 29})
+        second = self.client.get(second_url)
+        self.assertEqual(list(second.context["page"]), matching[:1])
+        self.assertContains(second, "Showing 26–26 of 26 requests")
+
+        detail = reverse("operations-request-detail", args=[matching[0].pk], query=second_params)
+        self.assertContains(second, f'href="{escape(detail)}"')
+        response = self.client.get(detail)
+        self.assertContains(response, f'href="{escape(second_url)}"')
+        response = self.client.post(
+            detail, {"action": "priority", "priority": Priority.HIGH, "revision": response.context["dispatch_revision"]},
+            follow=True,
+        )
+        self.assertContains(response, "Priority saved.")
+        self.assertContains(response, f'href="{escape(second_url)}"')
+
+    def test_queue_shows_current_assignee_and_can_filter_closed_work(self):
+        self.client.force_login(self.admin)
+        self.request.status = Status.CLOSED
+        self.request.save(update_fields=["status"])
+        Assignment.objects.create(
+            request=self.request, assigned_by=self.admin, technician=self.other_technician,
+        )
+        self.request.assignments.update(ended_at=timezone.now())
+        Assignment.objects.create(
+            request=self.request, assigned_by=self.admin, technician=self.technician,
+        )
+        response = self.client.get(reverse("operations-dashboard"), {"status": Status.CLOSED})
+        self.assertContains(response, self.technician.username)
+        self.assertNotContains(response, self.other_technician.username)
+        self.assertEqual(list(response.context["page"]), [self.request])
 
     def test_invalid_dispatch_forms_leave_the_request_unchanged(self):
         self.client.force_login(self.admin)

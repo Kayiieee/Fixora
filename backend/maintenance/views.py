@@ -1,19 +1,24 @@
+from uuid import UUID
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.db.models import Avg, Count, DurationField, ExpressionWrapper, F, Q
+from django.core.paginator import Paginator
+from django.db.models import Avg, Count, DurationField, ExpressionWrapper, F, OuterRef, Q, Subquery
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.decorators.http import require_http_methods
 from rest_framework.exceptions import ValidationError
 
 from accounts.models import Role
 from accounts.permissions import has_role
+from facilities.models import Building
 
 from .access import visible_requests
 from .evidence import evidence_storage
 from .forms import DispatchForm
-from .models import Assignment, Attachment, AuditEvent, MaintenanceUpdate, ServiceRequest, Status
+from .models import Assignment, Attachment, AuditEvent, MaintenanceUpdate, Priority, ServiceRequest, Status
 from .workflow import (
     ASSIGNABLE_STATUSES, PRIORITY_LOCKED_STATUSES, WorkflowConflict,
     assign_request, close_request, review_request, set_priority,
@@ -29,17 +34,70 @@ def _queryset(request):
     return visible_requests(request.user, ServiceRequest.objects.select_related("requester", "room__building", "category").prefetch_related("assignments__technician", "status_history__actor", "audit_events__actor", "attachments").order_by("-submitted_at", "-pk"))
 
 
+def _queue_parameters(params):
+    return {
+        name: value
+        for name in ("q", "status", "priority", "building", "page")
+        if (value := params.get(name, "").strip())
+    }
+
+
 @login_required
 def dashboard(request):
     _admin(request)
-    queryset = _queryset(request)
-    status_filter, search = request.GET.get("status", "").strip(), request.GET.get("q", "").strip()
-    if status_filter in Status.values:
-        queryset = queryset.filter(status=status_filter)
+    requests = visible_requests(request.user)
+    counts = dict(requests.values_list("status").annotate(total=Count("pk")))
+    buildings = dict(Building.objects.order_by("code").values_list("code", "name"))
+    filters = _queue_parameters(request.GET)
+    page_number = filters.pop("page", 1)
+
+    active_assignee = Assignment.objects.filter(
+        request_id=OuterRef("pk"), ended_at__isnull=True,
+    ).values("technician__username")[:1]
+    queryset = (
+        requests.select_related("requester", "room__building")
+        .only("reference", "description", "status", "priority", "submitted_at",
+              "requester__username", "room__code", "room__building__code")
+        .annotate(assignee=Subquery(active_assignee))
+        .order_by("-submitted_at", "-pk")
+    )
+    for name, lookup, choices in (
+        ("status", "status", Status.values),
+        ("priority", "priority", Priority.values),
+        ("building", "room__building__code", buildings),
+    ):
+        value = filters.get(name)
+        if value in choices:
+            queryset = queryset.filter(**{lookup: value})
+        else:
+            filters.pop(name, None)
+
+    search = filters.get("q")
     if search:
-        queryset = queryset.filter(Q(reference__icontains=search) | Q(description__icontains=search) | Q(requester__username__icontains=search))
-    counts = {status: ServiceRequest.objects.filter(status=status).count() for status, _ in Status.choices}
-    return render(request, "maintenance/dashboard.html", {"requests": queryset[:100], "counts": counts, "statuses": Status.choices, "selected_status": status_filter, "search": search})
+        try:
+            reference = UUID(search)
+        except ValueError:
+            queryset = queryset.filter(
+                Q(reference__icontains=search) | Q(description__icontains=search) | Q(requester__username__icontains=search)
+            )
+        else:
+            queryset = queryset.filter(reference=reference)
+
+    paginator = Paginator(queryset, 25)
+    page = paginator.get_page(page_number)
+    return render(
+        request,
+        "maintenance/dashboard.html",
+        {
+            "page": page,
+            "page_links": paginator.get_elided_page_range(page.number, on_each_side=1, on_ends=1),
+            "filters": filters,
+            "counts": counts,
+            "statuses": Status.choices,
+            "priorities": Priority.choices,
+            "buildings": buildings.items(),
+        },
+    )
 
 
 @login_required
@@ -47,6 +105,7 @@ def dashboard(request):
 def request_detail(request, pk):
     _admin(request)
     service_request = get_object_or_404(_queryset(request), pk=pk)
+    queue_parameters = _queue_parameters(request.GET)
     initial_form = DispatchForm(initial={"priority": service_request.priority})
     form = DispatchForm(request.POST) if request.method == "POST" else initial_form
     if request.method == "POST" and form.is_valid():
@@ -69,7 +128,7 @@ def request_detail(request, pk):
             messages.error(request, str(error.detail))
         except ValidationError as error:
             messages.error(request, error.detail["technician"][0])
-        return redirect("operations-request-detail", pk=pk)
+        return redirect(reverse("operations-request-detail", args=[pk], query=queue_parameters))
 
     action = form["action"].value()
     assignment = next((item for item in service_request.assignments.all() if item.ended_at is None), None)
@@ -79,6 +138,7 @@ def request_detail(request, pk):
         "maintenance/request_detail.html",
         {
             "service_request": service_request,
+            "queue_url": reverse("operations-dashboard", query=queue_parameters),
             "assigned_technician": assignment.technician if assignment else None,
             "work_notes": MaintenanceUpdate.objects.filter(assignment__request=service_request)
             .select_related("author").order_by("-created_at", "-pk"),

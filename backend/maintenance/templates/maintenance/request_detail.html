@@ -2,7 +2,7 @@
 {% block title %}Request {{ service_request.reference }}{% endblock %}
 {% block content %}
 <header>
-    <a class="text-link text-sm" href="{% url 'operations-dashboard' %}">&larr; Request queue</a>
+    <a class="text-link text-sm" href="{{ queue_url }}">&larr; Request queue</a>
     <h1 class="page-title mt-3">{{ service_request.reference }}</h1>
 </header>
 <div class="grid items-start gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(18rem,2fr)]">
