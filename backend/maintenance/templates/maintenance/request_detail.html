@@ -2,26 +2,30 @@
 {% load static %}
 {% block title %}Request {{ service_request.reference }}{% endblock %}
 {% block content %}
-<header>
-    <a class="text-link text-sm" href="{{ queue_url }}">&larr; Request queue</a>
-    <h1 class="page-title mt-3">{{ service_request.reference }}</h1>
-</header>
-<div class="grid items-start gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(18rem,2fr)]">
-    <section class="panel space-y-5 p-5 sm:p-6" aria-labelledby="details-heading">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="details-heading" class="section-title">Request details</h2>
+<header class="space-y-4">
+    <a class="button gap-2" href="{{ queue_url }}"><span aria-hidden="true">&larr;</span> Request queue</a>
+    <div class="panel space-y-5 p-5 sm:p-6">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="min-w-0">
+                <h1 class="page-title">Request details</h1>
+                <p class="mt-2 wrap-anywhere font-mono text-sm text-slate-600">
+                    <span class="sr-only">Request reference</span> {{ service_request.reference }}
+                </p>
+            </div>
             {% include "maintenance/status_badge.html" with status=service_request.status label=service_request.get_status_display only %}
         </div>
-        <p class="wrap-anywhere text-sm leading-6 whitespace-pre-wrap">{{ service_request.description }}</p>
-        <dl class="grid gap-4 border-t border-slate-200 pt-4 text-sm sm:grid-cols-2">
+        <dl class="grid grid-cols-2 gap-4 border-t border-slate-200 pt-4 text-sm wrap-anywhere sm:grid-cols-3">
+            <div><dt class="font-semibold">Priority</dt><dd class="mt-1 text-slate-600">{{ service_request.get_priority_display }}</dd></div>
+            <div><dt class="font-semibold">Assigned technician</dt><dd class="mt-1 text-slate-600">{% if assigned_technician %}{{ assigned_technician.display_name|default:assigned_technician.username }}{% else %}Unassigned{% endif %}</dd></div>
             <div><dt class="font-semibold">Location</dt><dd class="mt-1 text-slate-600">{{ service_request.room.building.name }} / {{ service_request.room.name }}</dd></div>
             <div><dt class="font-semibold">Category</dt><dd class="mt-1 text-slate-600">{{ service_request.category.name }}</dd></div>
-            <div><dt class="font-semibold">Requester</dt><dd class="mt-1 wrap-anywhere text-slate-600">{{ service_request.requester.username }}</dd></div>
-            <div><dt class="font-semibold">Priority</dt><dd class="mt-1 text-slate-600">{{ service_request.get_priority_display }}</dd></div>
-            <div><dt class="font-semibold">Assigned technician</dt><dd class="mt-1 wrap-anywhere text-slate-600">{% if assigned_technician %}{{ assigned_technician.display_name|default:assigned_technician.username }}{% else %}Unassigned{% endif %}</dd></div>
+            <div><dt class="font-semibold">Requester</dt><dd class="mt-1 text-slate-600">{{ service_request.requester.username }}</dd></div>
+            <div><dt class="font-semibold">Submitted</dt><dd class="mt-1 text-slate-600">{{ service_request.submitted_at|date:"M j, Y · H:i" }}</dd></div>
         </dl>
-    </section>
-    <section class="account-form panel space-y-4 p-5 sm:p-6" aria-labelledby="actions-heading">
+    </div>
+</header>
+<div class="request-layout">
+    <section class="request-actions account-form panel min-w-0 space-y-4 p-5 sm:p-6" aria-labelledby="actions-heading">
         <h2 id="actions-heading" class="section-title">Manage request</h2>
         {% if form.errors %}
         <div role="alert">
@@ -39,15 +43,6 @@
             <button class="button w-full">Move to review</button>
         </form>
         {% endif %}
-        {% if can_set_priority %}
-        <form method="post" class="space-y-2">
-            {% csrf_token %}
-            <input type="hidden" name="action" value="priority">
-            <input type="hidden" name="revision" value="{{ dispatch_revision }}">
-            {{ priority_field.as_field_group }}
-            <button class="button-secondary w-full">Save priority</button>
-        </form>
-        {% endif %}
         {% if can_assign %}
         {% if has_technicians %}
         <form method="post" class="space-y-2">
@@ -55,11 +50,20 @@
             <input type="hidden" name="action" value="assign">
             <input type="hidden" name="revision" value="{{ dispatch_revision }}">
             {{ technician_field.as_field_group }}
-            <button class="button-secondary w-full">{% if assigned_technician %}Reassign technician{% else %}Assign technician{% endif %}</button>
+            <button class="button w-full">{% if assigned_technician %}Reassign technician{% else %}Assign technician{% endif %}</button>
         </form>
         {% else %}
         <p class="text-sm text-slate-600">No active technicians are available for assignment.</p>
         {% endif %}
+        {% endif %}
+        {% if can_set_priority %}
+        <form method="post" class="space-y-2{% if can_review or can_assign %} border-t border-slate-200 pt-4{% endif %}">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="priority">
+            <input type="hidden" name="revision" value="{{ dispatch_revision }}">
+            {{ priority_field.as_field_group }}
+            <button class="button-secondary w-full">Save priority</button>
+        </form>
         {% endif %}
         {% if can_close %}
         <p class="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-800">Requester acknowledged this request on {{ service_request.acknowledged_at|date:"Y-m-d H:i" }}.</p>
@@ -75,68 +79,91 @@
         <p class="text-sm text-slate-600">This request is closed.</p>
         {% endif %}
     </section>
-</div>
-<section class="panel mt-5 p-5 sm:p-6" aria-labelledby="evidence-heading">
-    <h2 id="evidence-heading" class="section-title">Evidence photos</h2>
-    {% with attachments=service_request.attachments.all %}
-    <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {% for attachment in attachments %}
-        <figure class="overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
-            <div class="aspect-[4/3] bg-slate-100">
-                <img src="{% url 'operations-request-attachment-preview' service_request.pk attachment.pk %}"
-                    alt="{{ attachment.get_purpose_display }} evidence" width="{{ preview_width }}" height="{{ preview_height }}"
-                    loading="lazy" decoding="async" class="h-full w-full object-contain" data-evidence-preview>
-                <p class="grid h-full place-items-center px-3 text-sm text-slate-600" data-evidence-unavailable hidden>Preview unavailable</p>
+    <div class="request-content min-w-0 space-y-5">
+        <section class="panel space-y-3 p-5 sm:p-6" aria-labelledby="description-heading">
+            <h2 id="description-heading" class="section-title">Description</h2>
+            <p class="wrap-anywhere text-sm leading-6 whitespace-pre-wrap">{{ service_request.description }}</p>
+        </section>
+        <section class="panel p-5 sm:p-6" aria-labelledby="evidence-heading">
+            <h2 id="evidence-heading" class="section-title">Evidence photos</h2>
+            {% with attachments=service_request.attachments.all %}
+            {% if attachments %}
+            <div class="mt-4 grid gap-4 sm:grid-cols-2">
+                {% for attachment in attachments %}
+                <figure class="overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
+                    <div class="aspect-[4/3] bg-slate-100">
+                        <img src="{% url 'operations-request-attachment-preview' service_request.pk attachment.pk %}"
+                            alt="{{ attachment.get_purpose_display }} evidence" width="{{ preview_width }}" height="{{ preview_height }}"
+                            loading="lazy" decoding="async" class="h-full w-full object-contain" data-evidence-preview>
+                        <p class="grid h-full place-items-center px-3 text-sm text-slate-600" data-evidence-unavailable hidden>Preview unavailable</p>
+                    </div>
+                    <figcaption class="space-y-1 px-3 py-2 text-sm text-slate-700">
+                        <p>{{ attachment.get_purpose_display }} · {{ attachment.created_at|date:"Y-m-d H:i" }}</p>
+                        <a class="text-link inline-block" href="{% url 'operations-request-attachment' service_request.pk attachment.pk %}"
+                            target="_blank" rel="noopener" aria-label="Open full-size {{ attachment.get_purpose_display }} photo">Open full-size photo</a>
+                    </figcaption>
+                </figure>
+                {% endfor %}
             </div>
-            <figcaption class="space-y-1 px-3 py-2 text-sm text-slate-700">
-                <p>{{ attachment.get_purpose_display }} · {{ attachment.created_at|date:"Y-m-d H:i" }}</p>
-                <a class="text-link inline-block" href="{% url 'operations-request-attachment' service_request.pk attachment.pk %}"
-                    target="_blank" rel="noopener" aria-label="Open full-size {{ attachment.get_purpose_display }} photo">Open full-size photo</a>
-            </figcaption>
-        </figure>
-        {% empty %}
-        <p class="text-sm text-slate-600">No evidence photos are available.</p>
-        {% endfor %}
+            <script src="{% static 'maintenance/evidence.js' %}" defer></script>
+            {% else %}
+            <p class="mt-3 text-sm text-slate-600">No evidence photos are available.</p>
+            {% endif %}
+            {% endwith %}
+        </section>
+        <section class="panel p-5 sm:p-6" aria-labelledby="work-notes-heading">
+            <h2 id="work-notes-heading" class="section-title">Technician work notes</h2>
+            {% if work_notes %}
+            <ul class="event-list">
+                {% for note in work_notes %}
+                <li>
+                    <p class="font-semibold">{{ note.get_kind_display }}</p>
+                    <p class="text-xs text-slate-600">{{ note.created_at|date:"Y-m-d H:i" }} &middot; {{ note.author.display_name|default:note.author.username }}</p>
+                    <p class="whitespace-pre-wrap">{{ note.note }}</p>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="mt-3 text-sm text-slate-600">No work notes have been recorded.</p>
+            {% endif %}
+        </section>
     </div>
-    {% if attachments %}
-    <script src="{% static 'maintenance/evidence.js' %}" defer></script>
-    {% endif %}
-    {% endwith %}
-</section>
-<section class="panel mt-5 p-5 sm:p-6" aria-labelledby="work-notes-heading">
-    <h2 id="work-notes-heading" class="section-title">Technician work notes</h2>
-    <ul class="event-list">
-        {% for note in work_notes %}
-        <li>
-            <p class="font-semibold">{{ note.get_kind_display }}</p>
-            <p class="text-xs text-slate-600">{{ note.created_at|date:"Y-m-d H:i" }} &middot; {{ note.author.display_name|default:note.author.username }}</p>
-            <p class="whitespace-pre-wrap">{{ note.note }}</p>
-        </li>
-        {% empty %}<li class="text-slate-600">No work notes have been recorded.</li>{% endfor %}
-    </ul>
-</section>
-<div class="grid gap-5 lg:grid-cols-2">
-    <section class="panel p-5 sm:p-6" aria-labelledby="history-heading">
-        <h2 id="history-heading" class="section-title">Status history</h2>
-        <ul class="event-list">
-            {% for event in service_request.status_history.all %}
-            <li>
-                <p>{{ event.from_status|default:"New" }} &rarr; {{ event.to_status }}</p>
-                <p class="text-xs text-slate-600">{{ event.created_at|date:"Y-m-d H:i" }} &middot; {{ event.actor.username }}</p>
-            </li>
-            {% empty %}<li class="text-slate-600">No history recorded.</li>{% endfor %}
-        </ul>
-    </section>
-    <section class="panel p-5 sm:p-6" aria-labelledby="trail-heading">
-        <h2 id="trail-heading" class="section-title">Audit trail</h2>
-        <ul class="event-list">
-            {% for event in service_request.audit_events.all %}
-            <li>
-                <p>{{ event.action }}</p>
-                <p class="text-xs text-slate-600">{{ event.created_at|date:"Y-m-d H:i" }} &middot; {{ event.actor.username }}</p>
-            </li>
-            {% empty %}<li class="text-slate-600">No audit events recorded.</li>{% endfor %}
-        </ul>
-    </section>
+    <div class="request-activity min-w-0 space-y-5">
+        <section class="panel p-5 sm:p-6" aria-labelledby="history-heading">
+            <h2 id="history-heading" class="section-title">Status history</h2>
+            {% with events=service_request.status_history.all %}
+            {% if events %}
+            <ol class="mt-4 space-y-4 border-l border-slate-200 pl-4 text-sm">
+                {% for event in events %}
+                <li class="relative wrap-anywhere">
+                    <span class="absolute top-1.5 -left-5 size-1.5 rounded-full bg-teal-600" aria-hidden="true"></span>
+                    <p class="font-semibold">{{ event.get_from_status_display|default:"New request" }} &rarr; {{ event.get_to_status_display }}</p>
+                    <p class="mt-1 text-xs text-slate-600">{{ event.created_at|date:"Y-m-d H:i" }} &middot; {{ event.actor.username }}</p>
+                </li>
+                {% endfor %}
+            </ol>
+            {% else %}
+            <p class="mt-3 text-sm text-slate-600">No history recorded.</p>
+            {% endif %}
+            {% endwith %}
+        </section>
+        <details class="panel p-5 sm:p-6">
+            <summary class="cursor-pointer rounded-lg text-sm font-semibold">Audit trail</summary>
+            {% with events=service_request.audit_events.all %}
+            {% if events %}
+            <ul class="event-list">
+                {% for event in events %}
+                <li>
+                    <p>{{ event.action }}</p>
+                    <p class="text-xs text-slate-600">{{ event.created_at|date:"Y-m-d H:i" }} &middot; {{ event.actor.username }}</p>
+                </li>
+                {% endfor %}
+            </ul>
+            {% else %}
+            <p class="mt-3 text-sm text-slate-600">No audit events recorded.</p>
+            {% endif %}
+            {% endwith %}
+        </details>
+    </div>
 </div>
 {% endblock %}

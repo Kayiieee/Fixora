@@ -5,7 +5,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
-from django.db.models import Count, OuterRef, Q, Subquery
+from django.db.models import Count, OuterRef, Prefetch, Q, Subquery
 from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -19,7 +19,7 @@ from facilities.models import Building
 from .access import visible_request_children, visible_requests
 from .evidence import PREVIEW_SIZE, evidence_storage, open_evidence_preview
 from .forms import DispatchForm, ReportFiltersForm
-from .models import Assignment, Attachment, MaintenanceUpdate, Priority, ServiceRequest, Status
+from .models import Assignment, Attachment, AuditEvent, MaintenanceUpdate, Priority, ServiceRequest, Status, StatusHistory
 from .workflow import (
     ASSIGNABLE_STATUSES, PRIORITY_LOCKED_STATUSES, WorkflowConflict,
     assign_request, close_request, review_request, set_priority,
@@ -32,7 +32,15 @@ def _admin(request):
 
 
 def _queryset(request):
-    return visible_requests(request.user, ServiceRequest.objects.select_related("requester", "room__building", "category").prefetch_related("assignments__technician", "status_history__actor", "audit_events__actor", "attachments").order_by("-submitted_at", "-pk"))
+    queryset = (
+        ServiceRequest.objects.select_related("requester", "room__building", "category").prefetch_related(
+            "assignments__technician",
+            "attachments",
+            Prefetch("status_history", queryset=StatusHistory.objects.select_related("actor").order_by("created_at", "pk")),
+            Prefetch("audit_events", queryset=AuditEvent.objects.select_related("actor").order_by("-created_at", "-pk")),
+        )
+    )
+    return visible_requests(request.user, queryset)
 
 
 def _queue_parameters(params):

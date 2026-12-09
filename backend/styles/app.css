@@ -31,6 +31,21 @@
     .data-table th { @apply whitespace-nowrap bg-slate-50 text-xs font-semibold text-slate-600; }
     .data-table th, .data-table td { @apply border-t border-slate-200 px-5 py-3; }
     .data-table tbody tr:hover { @apply bg-slate-50; }
+    .request-layout {
+        @apply grid items-start gap-5;
+
+        @variant xl {
+            grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem);
+            grid-template-rows: auto 1fr;
+            grid-template-areas:
+                "content actions"
+                "content activity";
+
+            > .request-actions { grid-area: actions; }
+            > .request-content { grid-area: content; }
+            > .request-activity { grid-area: activity; }
+        }
+    }
     .event-list { @apply mt-3 divide-y divide-slate-200 text-sm; }
     .event-list li { @apply space-y-1 py-3 wrap-anywhere; }
 }

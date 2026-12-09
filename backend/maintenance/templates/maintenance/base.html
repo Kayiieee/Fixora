@@ -1,4 +1,4 @@
-{% load static %}
+{% load static maintenance_tags %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -11,7 +11,7 @@
     {% block layout %}
     <div class="lg:grid lg:min-h-screen lg:grid-cols-[15rem_minmax(0,1fr)]">
         {% with route=request.resolver_match.url_name %}
-        <aside class="bg-slate-950 px-4 py-4 text-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:p-6">
+        <aside class="bg-slate-950 px-4 py-4 text-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col lg:overflow-y-auto lg:p-6">
             {% include "maintenance/brand.html" %}
             <nav aria-label="Operations" class="mt-4 flex flex-wrap gap-1 lg:mt-10 lg:flex-col">
                 <a class="nav-item" href="{% url 'operations-dashboard' %}" {% if route == 'operations-dashboard' %}aria-current="page"{% elif route == 'operations-request-detail' %}aria-current="location"{% endif %}>Overview</a>
@@ -21,15 +21,22 @@
                 <a class="nav-item" href="{% url 'admin:index' %}">Site administration</a>
                 {% endif %}
             </nav>
+            <div class="mt-4 border-t border-slate-800 pt-4 lg:mt-auto">
+                <button class="nav-item min-h-10 w-full cursor-pointer border border-slate-700 text-left"
+                    type="button" aria-haspopup="dialog" aria-controls="logout-dialog">Log out</button>
+            </div>
         </aside>
         {% endwith %}
         <div class="min-w-0">
             <header class="border-b border-slate-200 bg-white">
-                <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-5 gap-y-1 px-4 py-4 sm:px-8">
-                    <span class="text-sm font-semibold text-slate-700">Maintenance operations</span>
-                    <a class="text-sm font-medium text-slate-600 hover:text-teal-800" href="{% url 'administrator_profile' %}">
-                        {{ request.user.display_name|default:request.user.username }}
+                <div class="mx-auto flex max-w-7xl justify-end px-4 py-3 sm:px-8">
+                    {% with account_name=request.user.display_name|default:request.user.username %}
+                    <a class="inline-flex min-h-10 min-w-0 max-w-full items-center gap-2 rounded-full border border-slate-200 bg-white py-1 pr-3 pl-1 text-sm font-semibold text-slate-800 hover:border-teal-200 hover:bg-teal-50"
+                        href="{% url 'administrator_profile' %}" aria-label="Profile for {{ account_name }}" title="{{ account_name }}">
+                        <span class="grid size-8 shrink-0 place-items-center rounded-full bg-teal-100 text-xs font-bold text-teal-800" aria-hidden="true">{{ account_name|initials }}</span>
+                        <span class="min-w-0 max-w-56 truncate">{{ account_name }}</span>
                     </a>
+                    {% endwith %}
                 </div>
             </header>
             <main class="mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-8 sm:py-8">
@@ -44,6 +51,21 @@
             </main>
         </div>
     </div>
+    <dialog id="logout-dialog" class="panel fixed inset-0 m-auto h-fit max-h-[calc(100%_-_2rem)] w-[calc(100%_-_2rem)] max-w-sm overflow-y-auto p-6 text-slate-900 backdrop:bg-slate-950/60"
+        aria-labelledby="logout-title" aria-describedby="logout-description">
+        <h2 id="logout-title" class="section-title">Log out of Fixora?</h2>
+        <p id="logout-description" class="mt-2 text-sm text-slate-600">You’ll return to the sign-in page.</p>
+        <div class="mt-6 flex flex-wrap justify-end gap-2">
+            <form method="dialog">
+                <button class="button-secondary" type="submit" autofocus>Cancel</button>
+            </form>
+            <form method="post" action="{% url 'administrator_logout' %}">
+                {% csrf_token %}
+                <button class="button" type="submit">Log out</button>
+            </form>
+        </div>
+    </dialog>
+    <script src="{% static 'maintenance/logout.js' %}" defer></script>
     {% endblock %}
 </body>
 </html>
