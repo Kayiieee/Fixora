@@ -22,6 +22,58 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
+  test('a saved draft and photo restore only for their requester', () async {
+    final folder = await Directory.systemTemp.createTemp('fixora-draft-test');
+    addTearDown(() async {
+      await for (final file in folder.list()) {
+        await file.delete();
+      }
+      await folder.delete();
+    });
+    final source = File('${folder.path}${Platform.pathSeparator}issue.jpg');
+    await source.writeAsBytes([1, 2, 3]);
+    var account = 4;
+    final client = MockClient((request) async {
+      if (request.url.path.endsWith('login/')) {
+        return jsonResponse({
+          'access': 'access-$account',
+          'refresh': 'refresh-$account',
+          'profile': {'role': 'requester', 'id': account},
+        });
+      }
+      expect(request.url.path, endsWith('logout/'));
+      return http.Response('', 204);
+    });
+    final api = FixoraApi(client: client, draftDirectory: () async => folder);
+    addTearDown(api.dispose);
+    await api.signIn('first', 'password');
+    await api.saveDraft((
+      building: 1,
+      room: 2,
+      category: 3,
+      description: 'Leaking faucet',
+      photo: XFile(source.path),
+    ));
+    await source.delete();
+    await api.signOut();
+    account = 5;
+    await api.signIn('second', 'password');
+    expect(await api.loadDraft(), isNull);
+    await api.signOut();
+    account = 4;
+    await api.signIn('first', 'password');
+    final restored = (await api.loadDraft())!;
+    expect(restored.description, 'Leaking faucet');
+    expect(restored.room, 2);
+    expect(restored.photo!.name, endsWith('.jpg'));
+    expect(await restored.photo!.readAsBytes(), [1, 2, 3]);
+    await api.saveDraft(restored);
+    expect(await (await api.loadDraft())!.photo!.readAsBytes(), [1, 2, 3]);
+    await api.saveDraft(null);
+    expect(await api.loadDraft(), isNull);
+    expect(await folder.list().toList(), isEmpty);
+  });
+
   test(
     'parallel 401s share one refresh across JSON and image requests',
     () async {

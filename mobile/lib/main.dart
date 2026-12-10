@@ -54,7 +54,7 @@ class FixoraApp extends StatelessWidget {
   }
 }
 
-enum _Section { references, rooms, requests, notifications, submission }
+enum _Section { references, rooms, requests, notifications, submission, draft }
 
 class RequestScreen extends StatefulWidget {
   const RequestScreen({super.key, this.api});
@@ -82,6 +82,7 @@ class _RequestScreenState extends State<RequestScreen> {
   bool _submissionReady = false;
   bool _retrySubmission = false;
   bool _lockSubmissionFields = false;
+  bool _hasDraft = false;
   final _loads = <_Section, Object>{};
   final _loadErrors = <_Section, String>{};
   int? _building;
@@ -146,6 +147,7 @@ class _RequestScreenState extends State<RequestScreen> {
       _error = _signingOut ? null : const SessionExpired().message;
       _reference = _submissionKey = null;
       _submissionReady = _retrySubmission = _lockSubmissionFields = false;
+      _hasDraft = false;
       _building = _room = _category = null;
       _photo = _completionPhoto = null;
       _pendingProgress.clear();
@@ -166,6 +168,7 @@ class _RequestScreenState extends State<RequestScreen> {
     if (_api.role == 'requester') ...[
       _loadReferences(),
       _loadPendingSubmission(),
+      _loadDraft(),
     ],
     if (_api.role == 'requester' || _api.role == 'technician') _loadInbox(),
   ]);
@@ -230,6 +233,55 @@ class _RequestScreenState extends State<RequestScreen> {
         _submissionKey = key;
         _submissionReady = true;
       });
+
+  Future<void> _loadDraft() async {
+    int? building;
+    await _loadSection(_Section.draft, _api.loadDraft, (draft) {
+      if (draft == null) return;
+      _hasDraft = true;
+      _building = building = draft.building;
+      _room = draft.room;
+      _category = draft.category;
+      _description.text = draft.description;
+      _photo = draft.photo;
+    });
+    if (building != null && building == _building) await _loadRooms(building!);
+  }
+
+  RequestDraft get _currentDraft => (
+    building: _building,
+    room: _room,
+    category: _category,
+    description: _description.text,
+    photo: _photo,
+  );
+
+  Future<void> _saveDraft() async {
+    await _api.saveDraft(_currentDraft);
+    final saved = await _api.loadDraft();
+    if (!mounted || !_signedIn) return;
+    setState(() {
+      _hasDraft = true;
+      _photo = saved?.photo;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Draft saved on this device.')),
+    );
+  }
+
+  Future<void> _discardDraft() async {
+    await _api.saveDraft(null);
+    if (!mounted || !_signedIn) return;
+    setState(() {
+      _hasDraft = false;
+      _description.clear();
+      _building = _room = _category = null;
+      _rooms = [];
+      _photo = null;
+      _loads.remove(_Section.rooms);
+      _loadErrors.remove(_Section.rooms);
+    });
+  }
 
   String _message(Exception error) => switch (error) {
     ApiError() => error.message,
@@ -313,9 +365,33 @@ class _RequestScreenState extends State<RequestScreen> {
     (rooms) => _rooms = rooms,
   );
 
-  Future<void> _pickPhoto() => _perform(() async {
-    final photo = await ImagePicker().pickImage(source: ImageSource.gallery);
-    if (mounted && photo != null) setState(() => _photo = photo);
+  Future<void> _pickPhoto(ValueChanged<XFile> onPicked) => _perform(() async {
+    final session = _api.sessionVersion;
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Take a photo'),
+              onTap: () => Navigator.pop(context, ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Choose from gallery'),
+              onTap: () => Navigator.pop(context, ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null || session != _api.sessionVersion || !mounted) return;
+    final photo = await ImagePicker().pickImage(source: source);
+    if (mounted && session == _api.sessionVersion && photo != null) {
+      setState(() => onPicked(photo));
+    }
   });
 
   Future<void> _submit() => _perform(() async {
@@ -388,11 +464,13 @@ class _RequestScreenState extends State<RequestScreen> {
   }
 
   Future<void> _finishSubmission(String key, String reference) async {
+    await _api.saveDraft(null);
     await _api.forgetSubmission(key);
     if (!mounted) return;
     setState(() {
       _reference = reference;
       _submissionKey = null;
+      _hasDraft = false;
       _lockSubmissionFields = _retrySubmission = false;
       _error = null;
     });
@@ -694,49 +772,63 @@ class _RequestScreenState extends State<RequestScreen> {
   ]);
 
   Widget _technicianTasksView(BuildContext context) => _page([
-    _sectionFeedback(_Section.requests, _loadRequests),
-    Text(
-      'Technician tasks',
-      style: Theme.of(context).textTheme.headlineSmall
-          ?.copyWith(fontWeight: FontWeight.w800),
-    ),
-    const Text('Assigned work from your queue'),
-    if (_requests.isEmpty && _isLoaded(_Section.requests))
-      _empty(
-        context,
-        Icons.assignment_outlined,
-        'No assigned tasks',
-        'Assigned requests will appear here.',
-      )
-    else
-      ..._requests.map(
-        (item) => Card(
-          child: ListTile(
-            leading: const CircleAvatar(child: Icon(Icons.build_outlined)),
-            title: Text(
-              item.reference,
-              style: const TextStyle(fontWeight: FontWeight.w700),
+    if (_selectedTask == null) ...[
+      _sectionFeedback(_Section.requests, _loadRequests),
+      Text(
+        'Technician tasks',
+        style: Theme.of(context).textTheme.headlineSmall
+            ?.copyWith(fontWeight: FontWeight.w800),
+      ),
+      const Text('Assigned work from your queue'),
+      if (_requests.isEmpty && _isLoaded(_Section.requests))
+        _empty(
+          context,
+          Icons.assignment_outlined,
+          'No assigned tasks',
+          'Assigned requests will appear here.',
+        )
+      else
+        ..._requests.map(
+          (item) => Card(
+            child: ListTile(
+              leading: const CircleAvatar(child: Icon(Icons.build_outlined)),
+              title: Text(
+                item.reference,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              subtitle: Text(
+                '${item.roomName} · ${item.categoryName}\n${item.description}',
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: Chip(label: Text(item.status.replaceAll('_', ' '))),
+              selected: _selectedTask?.id == item.id,
+              onTap: _busy
+                  ? null
+                  : () => setState(() {
+                      if (_selectedTask?.id != item.id) {
+                        _workNote.text = _pendingProgress[item.id]?.note ?? '';
+                        _completionPhoto = null;
+                      }
+                      _selectedTask = item;
+                    }),
             ),
-            subtitle: Text(
-              '${item.roomName} · ${item.categoryName}\n${item.description}',
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: Chip(label: Text(item.status.replaceAll('_', ' '))),
-            selected: _selectedTask?.id == item.id,
-            onTap: _busy
-                ? null
-                : () => setState(() {
-                    if (_selectedTask?.id != item.id) {
-                      _workNote.text = _pendingProgress[item.id]?.note ?? '';
-                      _completionPhoto = null;
-                    }
-                    _selectedTask = item;
-                  }),
           ),
         ),
+    ] else ...[
+      Align(
+        alignment: Alignment.centerLeft,
+        child: OutlinedButton.icon(
+          onPressed: _busy
+              ? null
+              : () => setState(() {
+                  _selectedTask = null;
+                  _error = null;
+                }),
+          icon: const Icon(Icons.arrow_back),
+          label: const Text('Assigned tasks'),
+        ),
       ),
-    if (_selectedTask != null) ...[
       const SizedBox(height: 16),
       Text(
         'Actions for ${_selectedTask!.reference}',
@@ -750,10 +842,6 @@ class _RequestScreenState extends State<RequestScreen> {
       ),
       const SizedBox(height: 8),
       Text(_selectedTask!.description),
-      const SizedBox(height: 10),
-      _evidenceGallery(_selectedTask!.id),
-      const SizedBox(height: 10),
-      _taskHistory(_selectedTask!.id),
       const SizedBox(height: 10),
       if (_selectedTask!.status == 'in_progress') ...[
         TextField(
@@ -771,14 +859,7 @@ class _RequestScreenState extends State<RequestScreen> {
         OutlinedButton.icon(
           onPressed: _busy
               ? null
-              : () => _perform(() async {
-                  final photo = await ImagePicker().pickImage(
-                    source: ImageSource.gallery,
-                  );
-                  if (mounted && photo != null) {
-                    setState(() => _completionPhoto = photo);
-                  }
-                }),
+              : () => _pickPhoto((photo) => _completionPhoto = photo),
           icon: const Icon(Icons.add_a_photo_outlined),
           label: Text(
             _completionPhoto == null
@@ -840,6 +921,10 @@ class _RequestScreenState extends State<RequestScreen> {
           ],
         ],
       ),
+      const SizedBox(height: 16),
+      _evidenceGallery(_selectedTask!.id),
+      const SizedBox(height: 10),
+      _taskHistory(_selectedTask!.id),
     ],
     const SizedBox(height: 12),
     if (_notifications.isNotEmpty) ...[
@@ -875,7 +960,7 @@ class _RequestScreenState extends State<RequestScreen> {
       icon: const Icon(Icons.refresh),
       label: const Text('Refresh assigned tasks'),
     ),
-  ]);
+  ], key: ValueKey(_selectedTask?.id));
 
   Widget _technicianNotificationsView(BuildContext context) => _page([
     _sectionFeedback(_Section.notifications, _loadNotifications),
@@ -973,8 +1058,8 @@ class _RequestScreenState extends State<RequestScreen> {
     },
   );
 
-  Widget _page(List<Widget> children) => ListView(
-    key: ValueKey(_tab),
+  Widget _page(List<Widget> children, {Key? key}) => ListView(
+    key: key ?? ValueKey(_tab),
     padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
     children: [
       if (_busy) const LinearProgressIndicator(minHeight: 3),
@@ -1009,6 +1094,7 @@ class _RequestScreenState extends State<RequestScreen> {
   }
 
   Widget _newRequestView(BuildContext context) {
+    final loadingDraft = _loads.containsKey(_Section.draft);
     final form = Form(
       key: _requestForm,
       child: Column(
@@ -1023,6 +1109,8 @@ class _RequestScreenState extends State<RequestScreen> {
           _sectionFeedback(_Section.references, _loadReferences),
           _sectionFeedback(_Section.rooms, () => _loadRooms(_building!)),
           _sectionFeedback(_Section.submission, _loadPendingSubmission),
+          _sectionFeedback(_Section.draft, _loadDraft),
+          if (_hasDraft) const Text('Saved draft'),
           if (_submissionKey != null)
             const Text(
               'There is an upload to confirm. Check it before submitting another request.',
@@ -1052,7 +1140,7 @@ class _RequestScreenState extends State<RequestScreen> {
             maxLength: 2000,
             minLines: 3,
             maxLines: 5,
-            readOnly: _busy || _lockSubmissionFields,
+            readOnly: _busy || loadingDraft || _lockSubmissionFields,
             decoration: const InputDecoration(
               labelText: 'Describe the issue',
               alignLabelWithHint: true,
@@ -1061,16 +1149,36 @@ class _RequestScreenState extends State<RequestScreen> {
           ),
           const SizedBox(height: 6),
           OutlinedButton.icon(
-            onPressed: _busy || _lockSubmissionFields ? null : _pickPhoto,
+            onPressed: _busy || loadingDraft || _lockSubmissionFields
+                ? null
+                : () => _pickPhoto((photo) => _photo = photo),
             icon: const Icon(Icons.add_a_photo_outlined),
             label: Text(
-              _photo == null ? 'Add a photo' : _photo!.name,
+              _photo == null ? 'Add a photo' : 'Change attached photo',
               overflow: TextOverflow.ellipsis,
             ),
           ),
+          Wrap(
+            spacing: 8,
+            children: [
+              TextButton(
+                onPressed: _busy || loadingDraft || _submissionKey != null
+                    ? null
+                    : () => _perform(_saveDraft),
+                child: const Text('Save draft'),
+              ),
+              if (_hasDraft)
+                TextButton(
+                  onPressed: _busy || loadingDraft || _submissionKey != null
+                      ? null
+                      : () => _perform(_discardDraft),
+                  child: const Text('Discard draft'),
+                ),
+            ],
+          ),
           const SizedBox(height: 14),
           FilledButton.icon(
-            onPressed: _busy || !_submissionReady
+            onPressed: _busy || loadingDraft || !_submissionReady
                 ? null
                 : _submissionKey != null && !_retrySubmission
                 ? () => _perform(() => _resolveSubmission(_submissionKey!))
@@ -1127,7 +1235,11 @@ class _RequestScreenState extends State<RequestScreen> {
           child: Text(option.name, overflow: TextOverflow.ellipsis),
         ),
     ],
-    onChanged: _busy || _lockSubmissionFields || options.isEmpty
+    onChanged:
+        _busy ||
+            _loads.containsKey(_Section.draft) ||
+            _lockSubmissionFields ||
+            options.isEmpty
         ? null
         : onChanged,
     validator: (value) => value == null ? 'Select a field.' : null,

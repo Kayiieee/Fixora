@@ -1,11 +1,21 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:path_provider/path_provider.dart';
+
+typedef RequestDraft = ({
+  int? building,
+  int? room,
+  int? category,
+  String description,
+  XFile? photo,
+});
 
 class ApiError implements Exception {
   const ApiError(this.message, [this.status]);
@@ -130,6 +140,7 @@ class FixoraApi extends ChangeNotifier {
     http.Client? client,
     this._storage = const FlutterSecureStorage(),
     this._timeout = const Duration(seconds: 20),
+    this._draftDirectory = getApplicationSupportDirectory,
   }) : _client = client ?? http.Client();
 
   static const _baseUrl = String.fromEnvironment(
@@ -142,6 +153,7 @@ class FixoraApi extends ChangeNotifier {
   final http.Client _client;
   final FlutterSecureStorage _storage;
   final Duration _timeout;
+  final Future<Directory> Function() _draftDirectory;
   _Session? _session;
   int _sessionVersion = 0;
   int? _legacyAccountId;
@@ -466,13 +478,97 @@ class FixoraApi extends ChangeNotifier {
     }
   }
 
-  Future<String> _pendingStorageKey() async {
+  Future<int> _accountId() async {
     final version = _sessionVersion;
     final id =
         _session?.userId ?? _legacyAccountId ?? (await profile())['id'] as int;
     if (version != _sessionVersion) throw const SessionExpired();
     _legacyAccountId = id;
-    return 'fixora.pending_submission.$id';
+    return id;
+  }
+
+  Future<String> _pendingStorageKey() async =>
+      'fixora.pending_submission.${await _accountId()}';
+
+  Future<File> _draftPhoto(int account, String photoId) async {
+    final folder = await _draftDirectory();
+    await folder.create(recursive: true);
+    return File(
+      '${folder.path}${Platform.pathSeparator}fixora-draft-$account-$photoId',
+    );
+  }
+
+  Future<RequestDraft?> loadDraft() async {
+    final version = _sessionVersion;
+    final account = await _accountId();
+    final raw = await _storage.read(key: 'fixora.draft.$account');
+    if (raw == null) return null;
+    final data = jsonDecode(raw) as Map<String, dynamic>;
+    final photoId = data['photoId'] as String?;
+    final photo = photoId == null ? null : await _draftPhoto(account, photoId);
+    final hasPhoto = photo != null && await photo.exists();
+    if (version != _sessionVersion) throw const SessionExpired();
+    return (
+      building: data['building'] as int?,
+      room: data['room'] as int?,
+      category: data['category'] as int?,
+      description: data['description'] as String,
+      photo: hasPhoto ? XFile(photo.path) : null,
+    );
+  }
+
+  Future<void> saveDraft(RequestDraft? draft) async {
+    final version = _sessionVersion;
+    final account = await _accountId();
+    final key = 'fixora.draft.$account';
+    await _queueStorage(() async {
+      if (version != _sessionVersion) throw const SessionExpired();
+      final previous = await _storage.read(key: key);
+      final oldPhotoId = previous == null
+          ? null
+          : (jsonDecode(previous) as Map<String, dynamic>)['photoId']
+                as String?;
+      if (draft == null) {
+        if (previous != null) await _storage.delete(key: key);
+      } else {
+        final image = draft.photo;
+        final extension = image == null
+            ? ''
+            : RegExp(r'\.[a-zA-Z0-9]{1,8}$').stringMatch(image.name) ?? '';
+        final photoId = image == null ? null : '${newOperationKey()}$extension';
+        final photo = photoId == null
+            ? null
+            : await _draftPhoto(account, photoId);
+        try {
+          if (photo != null) await image!.saveTo(photo.path);
+          await _storage.write(
+            key: key,
+            value: jsonEncode({
+              'building': draft.building,
+              'room': draft.room,
+              'category': draft.category,
+              'description': draft.description,
+              'photoId': photoId,
+            }),
+          );
+        } on Exception {
+          if (photo != null) await _deleteDraftPhoto(photo);
+          rethrow;
+        }
+      }
+      if (oldPhotoId != null) {
+        await _deleteDraftPhoto(await _draftPhoto(account, oldPhotoId));
+      }
+    });
+    if (version != _sessionVersion) throw const SessionExpired();
+  }
+
+  Future<void> _deleteDraftPhoto(File photo) async {
+    try {
+      if (await photo.exists()) await photo.delete();
+    } on FileSystemException {
+      // The active draft no longer references this file.
+    }
   }
 
   Future<String?> pendingSubmission() async {
@@ -542,7 +638,13 @@ class FixoraApi extends ChangeNotifier {
             'category': '$category',
             'description': description,
           })
-          ..files.add(await http.MultipartFile.fromPath('photo', photo.path));
+          ..files.add(
+            await http.MultipartFile.fromPath(
+              'photo',
+              photo.path,
+              filename: photo.name,
+            ),
+          );
         return _send(request, token, version);
       });
       if (response.statusCode >= 500) throw const SubmissionUnconfirmed();

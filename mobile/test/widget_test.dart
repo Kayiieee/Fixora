@@ -75,6 +75,13 @@ void main() {
       await tester.tap(find.text('Tasks'));
       await tester.pumpAndSettle();
       expect(find.text('old-account-only'), findsOneWidget);
+      await tester.tap(find.text('old-account-only'));
+      await tester.pumpAndSettle();
+      expect(find.text('Start work'), findsOneWidget);
+      expect(find.text('Technician tasks'), findsNothing);
+      await tester.tap(find.text('Assigned tasks'));
+      await tester.pumpAndSettle();
+      expect(find.text('old-account-only'), findsOneWidget);
       await tester.tap(find.text('Profile'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Sign out'));
@@ -90,6 +97,15 @@ void main() {
 
       await _signIn(tester, 'requester');
       expect(find.text('New maintenance request'), findsOneWidget);
+      await tester.drag(find.byType(ListView), const Offset(0, -400));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add a photo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Take a photo'), findsOneWidget);
+      expect(find.text('Choose from gallery'), findsOneWidget);
+      await tester.tapAt(const Offset(20, 20));
+      await tester.pumpAndSettle();
+      expect(find.text('Add a photo'), findsOneWidget);
       await tester.tap(find.text('My requests'));
       await tester.pumpAndSettle();
       expect(find.text('old-account-only'), findsNothing);
