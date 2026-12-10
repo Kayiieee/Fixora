@@ -4,6 +4,7 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import APIException, ValidationError
 
+from accounts.models import User
 from facilities.models import Category, Room
 
 from .access import visible_requests
@@ -30,13 +31,19 @@ def _validate_references(*, room=None, category=None):
         raise ValidationError({"category": "Select an active maintenance category."})
 
 
-def submit_request(*, requester, photo, **fields):
+def submit_request(*, requester, photo, submission_key=None, **fields):
     storage = evidence_storage()
     key = None
     try:
         with transaction.atomic(durable=True):
+            if submission_key is not None:
+                # Serialize retries for this requester before writing a file.
+                User.objects.select_for_update().only("pk").get(pk=requester.pk)
+                previous = ServiceRequest.objects.filter(requester=requester, submission_key=submission_key).first()
+                if previous is not None:
+                    return previous
             _validate_references(room=fields["room"], category=fields["category"])
-            request = ServiceRequest.objects.create(requester=requester, **fields)
+            request = ServiceRequest.objects.create(requester=requester, submission_key=submission_key, **fields)
             key = f"requests/{request.reference}/{photo.name}"
             key = storage.save(key, photo)
             Attachment.objects.create(

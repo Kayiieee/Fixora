@@ -95,13 +95,21 @@ def start_request(*, request_id, actor):
         return request
 
 
-def add_update(*, request_id, actor, note, kind=UpdateKind.PROGRESS, photo=None):
+def add_update(*, request_id, actor, note, kind=UpdateKind.PROGRESS, photo=None, operation_key=None):
     with transaction.atomic():
         request = ServiceRequest.objects.select_for_update().get(pk=request_id)
         assignment = request.assignments.filter(technician=actor, ended_at__isnull=True).first()
+        if assignment is not None and operation_key is not None:
+            recorded = assignment.updates.filter(operation_key=operation_key).first()
+            if recorded is not None:
+                if recorded.note != note:
+                    raise WorkflowConflict("This progress note was already submitted with different text.")
+                return recorded
         if assignment is None or request.status != Status.IN_PROGRESS:
             raise WorkflowConflict("Only the assigned technician can add progress to active work.")
-        update = MaintenanceUpdate.objects.create(assignment=assignment, author=actor, note=note, kind=kind)
+        update = MaintenanceUpdate.objects.create(
+            assignment=assignment, author=actor, note=note, kind=kind, operation_key=operation_key,
+        )
         if photo is not None:
             storage = evidence_storage()
             key = storage.save(f"requests/{request.reference}/after/{photo.name}", photo)

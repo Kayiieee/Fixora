@@ -57,6 +57,8 @@ Base path is `/api/v1/`. Endpoints use DRF. Roles are R requester, A maintenance
 ## Phase 6 request submission
 
 - Requesters submit multipart fields such as `room=12`, `category=3`, `description=Ceiling light flickers` and `photo=<file>`. The server derives the building from the room and returns HTTP 201 with a generated UUID reference and status `submitted`.
+- A client can send an optional UUID in the `Idempotency-Key` header when submitting a request. Reusing that key for the same requester returns the original request. The authenticated requester can check `GET requests/submission/?key=<uuid>` after an interrupted upload. The response contains `reference` with the committed request reference or `null` when the request has yet to appear.
+- Technician progress updates accept an optional UUID `operation_key` in the request body. A retry with the same key and note on that assignment returns the original work note. A changed note with the same key returns HTTP 409.
 - Evidence must be a single JPEG or PNG up to 5 MB and 16 megapixels. The server normalizes accepted files to JPEG and strips uploaded metadata.
 - PATCH accepts `room`, `category` and `description` for the owner while the request is Submitted. Server-managed fields are read-only. HTTP 409 indicates the request is past the editable stage.
 - GET `history/` returns the status timeline, and GET `attachments/` returns scoped evidence metadata. Evidence content is served through an authorized private route.
