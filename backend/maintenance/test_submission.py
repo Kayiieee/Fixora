@@ -2,6 +2,7 @@ from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
+from uuid import uuid4
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import IntegrityError
@@ -45,12 +46,43 @@ class RequestSubmissionTests(TestCase):
         Image.new("RGB", size, "teal").save(content, format="PNG")
         return SimpleUploadedFile("original.png", content.getvalue(), content_type="image/png")
 
-    def submit(self, client, **extra):
+    def submit(self, client, *, headers=None, **extra):
         fields = {
             "room": self.room.pk, "category": self.category.pk, "description": "Demo ceiling light",
             "photo": self.image(), **extra,
         }
-        return client.post(reverse("request-list"), fields, format="multipart")
+        return client.post(reverse("request-list"), fields, format="multipart", headers=headers)
+
+    def test_lost_submission_response_can_be_resolved_and_replayed_by_its_owner(self):
+        owner = self.api(self.owner)
+        key = str(uuid4())
+        headers = {"Idempotency-Key": key}
+        lookup = reverse("request-submission")
+        self.assertIsNone(owner.get(lookup, {"key": key}).data["reference"])
+        created = self.submit(owner, headers=headers)
+        self.assertEqual(created.status_code, 201)
+
+        receipt = owner.get(lookup, {"key": key})
+        self.assertEqual(receipt.status_code, 200)
+        self.assertEqual(receipt["Cache-Control"], "private, no-store")
+        self.assertEqual(receipt.data["reference"], created.data["reference"])
+        self.assertIsNone(self.api(self.stranger).get(lookup, {"key": key}).data["reference"])
+
+        replay = self.submit(owner, headers=headers)
+        self.assertEqual(replay.data["id"], created.data["id"])
+        self.assertEqual(ServiceRequest.objects.count(), 1)
+        self.assertEqual(Attachment.objects.count(), 1)
+        self.assertEqual(StatusHistory.objects.count(), 1)
+        self.assertEqual(len(list(self.root.rglob("*.jpg"))), 1)
+
+    def test_submission_receipt_validates_key_and_requester_role(self):
+        lookup = reverse("request-submission")
+        owner = self.api(self.owner)
+        self.assertEqual(owner.get(lookup).status_code, 400)
+        self.assertEqual(owner.get(lookup, {"key": "invalid"}).status_code, 400)
+        self.assertEqual(self.submit(owner, headers={"Idempotency-Key": "invalid"}).status_code, 400)
+        self.assertEqual(self.api(self.technician).get(lookup, {"key": str(uuid4())}).status_code, 403)
+        self.assertFalse(ServiceRequest.objects.exists())
 
     def test_submits_persists_and_shows_request_in_admin(self):
         owner = self.api(self.owner)

@@ -1,14 +1,199 @@
+import 'dart:convert';
+
+import 'package:fixora/fixora_api.dart';
 import 'package:fixora/main.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+
+http.Response _json(Object value, [int status = 200]) =>
+    http.Response(jsonEncode(value), status);
+
+Future<void> _signIn(WidgetTester tester, String username) async {
+  await tester.enterText(find.byType(TextFormField).first, username);
+  await tester.enterText(find.byType(TextFormField).at(1), 'test-password');
+  await tester.ensureVisible(find.text('Sign in'));
+  await tester.tap(find.text('Sign in'));
+  await tester.pumpAndSettle();
+}
 
 void main() {
   testWidgets('Requester can open the sign-in form and sees required fields', (
     tester,
   ) async {
+    FlutterSecureStorage.setMockInitialValues({});
     await tester.pumpWidget(const FixoraApp());
+    await tester.pumpAndSettle();
     expect(find.text('Fixora'), findsOneWidget);
     await tester.tap(find.text('Sign in'));
     await tester.pumpAndSettle();
     expect(find.text('This field is required.'), findsNWidgets(2));
   });
+
+  testWidgets(
+    'offline sign-out resets technician navigation before another account signs in',
+    (tester) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      final api = FixoraApi(
+        client: MockClient((request) async {
+          final path = request.url.path;
+          if (path.endsWith('login/')) {
+            final technician =
+                jsonDecode(request.body)['username'] == 'technician';
+            return _json({
+              'access': technician ? 'old-account' : 'new-account',
+              'refresh': technician ? 'old-refresh' : 'new-refresh',
+              'profile': {
+                'role': technician ? 'technician' : 'requester',
+                'id': technician ? 9 : 8,
+              },
+            });
+          }
+          if (path.endsWith('logout/')) throw http.ClientException('Offline');
+          if (path.endsWith('/requests/') &&
+              request.headers['Authorization'] == 'Bearer old-account') {
+            return _json({
+              'results': [
+                {
+                  'id': 10,
+                  'reference': 'old-account-only',
+                  'status': 'assigned',
+                  'description': 'Private test request',
+                },
+              ],
+            });
+          }
+          return _json({'results': [], 'next': null});
+        }),
+      );
+      addTearDown(api.dispose);
+      await tester.pumpWidget(FixoraApp(api: api));
+      await tester.pumpAndSettle();
+      await _signIn(tester, 'technician');
+      await tester.tap(find.text('Tasks'));
+      await tester.pumpAndSettle();
+      expect(find.text('old-account-only'), findsOneWidget);
+      await tester.tap(find.text('Profile'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Sign out'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sign in'), findsOneWidget);
+      expect(
+        tester
+            .widget<TextFormField>(find.byType(TextFormField).first)
+            .controller!
+            .text,
+        isEmpty,
+      );
+
+      await _signIn(tester, 'requester');
+      expect(find.text('New maintenance request'), findsOneWidget);
+      await tester.tap(find.text('My requests'));
+      await tester.pumpAndSettle();
+      expect(find.text('old-account-only'), findsNothing);
+      expect(find.text('No requests yet'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('a recovered submission is confirmed without another upload', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    FlutterSecureStorage.setMockInitialValues({
+      'fixora.session': jsonEncode({
+        'access': 'existing',
+        'refresh': 'refresh',
+        'role': 'requester',
+        'userId': 8,
+      }),
+      'fixora.pending_submission.8': 'test-submission-key',
+    });
+    var uploads = 0;
+    final api = FixoraApi(
+      client: MockClient((request) async {
+        if (request.method == 'POST') uploads++;
+        if (request.url.path.endsWith('submission/')) {
+          expect(request.url.queryParameters['key'], 'test-submission-key');
+          return _json({'reference': 'confirmed-test-reference'});
+        }
+        return _json({'results': [], 'next': null});
+      }),
+    );
+    addTearDown(api.dispose);
+    await tester.pumpWidget(FixoraApp(api: api));
+    await tester.pumpAndSettle();
+    final check = find.text('Check submission');
+    await tester.ensureVisible(check);
+    await tester.tap(check);
+    await tester.pumpAndSettle();
+    expect(find.text('Request submitted'), findsOneWidget);
+    expect(find.text('confirmed-test-reference'), findsOneWidget);
+    expect(uploads, 0);
+    expect(
+      await const FlutterSecureStorage().read(
+        key: 'fixora.pending_submission.8',
+      ),
+      isNull,
+    );
+  });
+
+  testWidgets(
+    'failed notifications leave requests available and retry independently',
+    (tester) async {
+      FlutterSecureStorage.setMockInitialValues({
+        'fixora.session': jsonEncode({
+          'access': 'existing',
+          'refresh': 'refresh',
+          'role': 'requester',
+          'userId': 8,
+        }),
+      });
+      var requestLoads = 0;
+      var notificationLoads = 0;
+      final api = FixoraApi(
+        client: MockClient((request) async {
+          if (request.url.path.endsWith('notifications/')) {
+            if (++notificationLoads == 1) {
+              return _json({'detail': 'Updates unavailable'}, 503);
+            }
+            return _json({'results': []});
+          }
+          if (request.url.path.endsWith('requests/')) {
+            requestLoads++;
+            return _json({
+              'results': [
+                {
+                  'id': 10,
+                  'reference': 'available-request',
+                  'status': 'submitted',
+                  'description':
+                      'Fixture to display even when notifications fail',
+                },
+              ],
+            });
+          }
+          return _json({'results': [], 'next': null});
+        }),
+      );
+      addTearDown(api.dispose);
+      await tester.pumpWidget(FixoraApp(api: api));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('My requests'));
+      await tester.pumpAndSettle();
+      expect(find.text('available-request'), findsOneWidget);
+      expect(find.text('Updates unavailable'), findsNothing);
+      await tester.tap(find.text('Updates'));
+      await tester.pumpAndSettle();
+      expect(find.text('Updates unavailable'), findsOneWidget);
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(find.text('You are all caught up'), findsOneWidget);
+      expect(notificationLoads, 2);
+      expect(requestLoads, 1);
+    },
+  );
 }

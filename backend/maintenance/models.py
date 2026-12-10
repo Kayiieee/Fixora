@@ -35,6 +35,7 @@ class AttachmentPurpose(models.TextChoices):
 
 class ServiceRequest(models.Model):
     reference = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
+    submission_key = models.UUIDField(null=True, blank=True, editable=False)
     requester = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="service_requests"
     )
@@ -60,6 +61,9 @@ class ServiceRequest(models.Model):
             models.Index(fields=["completed_at"], name="request_completed_idx"),
         ]
         constraints = [
+            models.UniqueConstraint(
+                fields=["requester", "submission_key"], name="request_submission_key_per_requester",
+            ),
             models.CheckConstraint(condition=Q(status__in=Status.values), name="request_valid_status"),
             models.CheckConstraint(condition=Q(priority__in=Priority.values), name="request_valid_priority"),
             models.CheckConstraint(
@@ -124,11 +128,13 @@ class MaintenanceUpdate(models.Model):
     assignment = models.ForeignKey(Assignment, on_delete=models.PROTECT, related_name="updates")
     author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     note = models.TextField()
+    operation_key = models.UUIDField(null=True, blank=True, editable=False)
     kind = models.CharField(max_length=16, choices=UpdateKind)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         constraints = [
+            models.UniqueConstraint(fields=["assignment", "operation_key"], name="update_operation_key_per_assignment"),
             models.CheckConstraint(condition=Q(kind__in=UpdateKind.values), name="update_valid_kind")
         ]
 

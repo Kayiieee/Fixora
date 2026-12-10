@@ -2,6 +2,7 @@ from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
 from rest_framework import filters, mixins, permissions, serializers, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.reverse import reverse
@@ -39,6 +40,7 @@ class AssignmentActionSerializer(serializers.Serializer):
 
 class UpdateActionSerializer(serializers.Serializer):
     note = serializers.CharField(max_length=4000, allow_blank=False)
+    operation_key = serializers.UUIDField(required=False)
 
 
 class RequestSerializer(serializers.ModelSerializer):
@@ -50,9 +52,9 @@ class RequestSerializer(serializers.ModelSerializer):
         model = ServiceRequest
         fields = (
             "id", "reference", "building", "room", "room_name", "category", "category_name", "description",
-            "status", "priority", "submitted_at", "updated_at",
+            "status", "priority", "submitted_at", "updated_at", "acknowledged_at",
         )
-        read_only_fields = ("id", "reference", "status", "priority", "submitted_at", "updated_at")
+        read_only_fields = ("id", "reference", "status", "priority", "submitted_at", "updated_at", "acknowledged_at")
         extra_kwargs = {"description": {"max_length": 2000}}
 
     def update(self, instance, validated_data):
@@ -71,7 +73,17 @@ class RequestSubmissionSerializer(RequestSerializer):
         return prepare_photo(upload)
 
     def create(self, validated_data):
-        return submit_request(requester=self.context["request"].user, **validated_data)
+        request = self.context["request"]
+        submission_key = None
+        if "Idempotency-Key" in request.headers:
+            serializer = SubmissionKeySerializer(data={"key": request.headers["Idempotency-Key"]})
+            serializer.is_valid(raise_exception=True)
+            submission_key = serializer.validated_data["key"]
+        return submit_request(requester=request.user, submission_key=submission_key, **validated_data)
+
+
+class SubmissionKeySerializer(serializers.Serializer):
+    key = serializers.UUIDField()
 
 
 class AttachmentSerializer(serializers.ModelSerializer):
@@ -124,6 +136,20 @@ class RequestViewSet(
     def _action_response(self, item):
         return Response(RequestSerializer(item, context=self.get_serializer_context()).data)
 
+    @action(detail=False, methods=["get"], url_path="submission")
+    def submission(self, request):
+        if not has_role(request.user, Role.REQUESTER):
+            raise PermissionDenied("Requester access required.")
+        filters = SubmissionKeySerializer(data=request.query_params)
+        filters.is_valid(raise_exception=True)
+        reference = ServiceRequest.objects.filter(
+            requester=request.user, submission_key=filters.validated_data["key"],
+        ).values_list("reference", flat=True).first()
+        return Response(
+            {"reference": str(reference) if reference is not None else None},
+            headers={"Cache-Control": "private, no-store"},
+        )
+
     @action(detail=True, methods=["post"])
     def review(self, request, pk=None):
         if not has_role(request.user, Role.ADMINISTRATOR):
@@ -159,7 +185,7 @@ class RequestViewSet(
             return Response({"detail": "Technician access required."}, status=403)
         serializer = UpdateActionSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        update = add_update(request_id=self.get_object().pk, actor=request.user, note=serializer.validated_data["note"])
+        update = add_update(request_id=self.get_object().pk, actor=request.user, **serializer.validated_data)
         return Response({"id": update.pk, "kind": update.kind, "note": update.note}, status=201)
 
     @action(detail=True, methods=["post"], parser_classes=[MultiPartParser, FormParser])

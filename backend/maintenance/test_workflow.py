@@ -1,6 +1,7 @@
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from uuid import uuid4
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
@@ -99,3 +100,27 @@ class MaintenanceWorkflowTests(TestCase):
         request.refresh_from_db()
         self.assertEqual(request.status, Status.IN_PROGRESS)
         self.assertEqual(Attachment.objects.count(), 0)
+
+    def test_progress_retry_keeps_one_note_after_completion(self):
+        request = self.create_request()
+        admin, tech = self.api(self.admin), self.api(self.technician)
+        admin.post(self.url("review", request))
+        admin.post(self.url("assignments", request), {"technician": self.technician.pk})
+        tech.post(self.url("start", request))
+
+        path = self.url("updates", request)
+        fields = {"note": "Inspected the fixture.", "operation_key": str(uuid4())}
+        first = tech.post(path, fields)
+        self.assertEqual(first.status_code, 201)
+        replay = tech.post(path, fields)
+        self.assertEqual(replay.data["id"], first.data["id"])
+        self.assertEqual(tech.post(path, fields | {"note": "Changed note."}).status_code, 409)
+        self.assertEqual(request.assignments.get().updates.filter(kind="progress").count(), 1)
+        completed = tech.post(
+            self.url("complete", request),
+            {"note": "Repair complete.", "photo": self.image()},
+            format="multipart",
+        )
+        self.assertEqual(completed.status_code, 200)
+        self.assertEqual(tech.post(path, fields).data["id"], first.data["id"])
+        self.assertEqual(request.assignments.get().updates.filter(kind="progress").count(), 1)
