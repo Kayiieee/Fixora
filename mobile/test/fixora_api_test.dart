@@ -54,22 +54,42 @@ void main() {
       description: 'Leaking faucet',
       photo: XFile(source.path),
     ));
+    await api.saveDraft((
+      building: 1,
+      room: 2,
+      category: 3,
+      description: 'Exact submission contents',
+      photo: XFile(source.path),
+    ), submission: true);
+    final submissionKey = await api.rememberSubmission();
+    await api.rememberPhotoTarget(12);
     await source.delete();
     await api.signOut();
     account = 5;
     await api.signIn('second', 'password');
     expect(await api.loadDraft(), isNull);
+    expect(await api.loadDraft(submission: true), isNull);
+    expect(await api.pendingSubmission(), isNull);
+    expect(await api.takePhotoTarget(), isNull);
     await api.signOut();
     account = 4;
     await api.signIn('first', 'password');
     final restored = (await api.loadDraft())!;
     expect(restored.description, 'Leaking faucet');
+    expect(await api.pendingSubmission(), submissionKey);
+    final snapshot = (await api.loadDraft(submission: true))!;
+    expect(snapshot.description, 'Exact submission contents');
+    expect(await snapshot.photo!.readAsBytes(), [1, 2, 3]);
+    expect((await api.takePhotoTarget())?.task, 12);
+    expect(await api.takePhotoTarget(), isNull);
     expect(restored.room, 2);
     expect(restored.photo!.name, endsWith('.jpg'));
     expect(await restored.photo!.readAsBytes(), [1, 2, 3]);
     await api.saveDraft(restored);
     expect(await (await api.loadDraft())!.photo!.readAsBytes(), [1, 2, 3]);
     await api.saveDraft(null);
+    await api.saveDraft(null, submission: true);
+    await api.forgetSubmission(submissionKey);
     expect(await api.loadDraft(), isNull);
     expect(await folder.list().toList(), isEmpty);
   });

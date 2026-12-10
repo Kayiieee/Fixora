@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -86,6 +87,7 @@ class _RequestScreenState extends State<RequestScreen> {
   String? _error;
   String? _reference;
   String? _submissionKey;
+  RequestDraft? _submissionPayload;
   bool _submissionReady = false;
   bool _retrySubmission = false;
   bool _lockSubmissionFields = false;
@@ -97,6 +99,8 @@ class _RequestScreenState extends State<RequestScreen> {
   int? _category;
   XFile? _photo;
   XFile? _completionPhoto;
+  XFile? _recoveredRequestPhoto;
+  final _recoveredTaskPhotos = <int, XFile>{};
   final _pendingProgress = <int, ({String key, String note})>{};
   RequestSummary? _selectedTask;
   List<ReferenceOption> _buildings = [];
@@ -135,6 +139,7 @@ class _RequestScreenState extends State<RequestScreen> {
     try {
       if (await _api.restoreSession() && mounted) {
         setState(() => _signedIn = true);
+        await _recoverPhoto();
         unawaited(_loadForRole());
       }
     } on Exception {
@@ -161,10 +166,13 @@ class _RequestScreenState extends State<RequestScreen> {
       _tab = 0;
       _error = _signingOut ? null : const SessionExpired().message;
       _reference = _submissionKey = null;
+      _submissionPayload = null;
       _submissionReady = _retrySubmission = _lockSubmissionFields = false;
       _hasDraft = false;
       _building = _room = _category = null;
       _photo = _completionPhoto = null;
+      _recoveredRequestPhoto = null;
+      _recoveredTaskPhotos.clear();
       _pendingProgress.clear();
       _selectedTask = null;
       _buildings = _rooms = _categories = [];
@@ -294,23 +302,55 @@ class _RequestScreenState extends State<RequestScreen> {
     );
   }
 
-  Future<void> _loadPendingSubmission() =>
-      _loadSection(_Section.submission, _api.pendingSubmission, (key) {
+  Future<void> _loadPendingSubmission() async {
+    int? building;
+    await _loadSection(
+      _Section.submission,
+      () async {
+        final key = await _api.pendingSubmission();
+        final draft = key == null
+            ? null
+            : await _api.loadDraft(submission: true);
+        return (key, draft);
+      },
+      (result) {
+        final (key, draft) = result;
         _submissionKey = key;
         _submissionReady = true;
-      });
+        if (draft != null) {
+          _showDraft(draft);
+          building = draft.building;
+          if (draft.photo != null &&
+              draft.room != null &&
+              draft.category != null) {
+            _submissionPayload = draft;
+            _lockSubmissionFields = true;
+          }
+        }
+      },
+    );
+    if (building != null && building == _building) await _loadRooms(building!);
+  }
+
+  void _showDraft(RequestDraft draft) {
+    _building = draft.building;
+    _room = draft.room;
+    _category = draft.category;
+    _description.text = draft.description;
+    _photo = draft.photo;
+  }
 
   Future<void> _loadDraft() async {
     int? building;
     await _loadSection(_Section.draft, _api.loadDraft, (draft) {
       if (draft == null) return;
       _hasDraft = true;
-      _building = building = draft.building;
-      _room = draft.room;
-      _category = draft.category;
-      _description.text = draft.description;
-      _photo = draft.photo;
+      if (_submissionPayload != null) return;
+      _showDraft(draft);
+      building = draft.building;
+      _photo = _recoveredRequestPhoto ?? draft.photo;
     });
+    _recoveredRequestPhoto = null;
     if (building != null && building == _building) await _loadRooms(building!);
   }
 
@@ -458,42 +498,93 @@ class _RequestScreenState extends State<RequestScreen> {
     (rooms) => _rooms = rooms,
   );
 
-  Future<void> _pickPhoto(ValueChanged<XFile> onPicked) => _perform(() async {
-    final session = _api.sessionVersion;
-    final source = await showModalBottomSheet<ImageSource>(
-      context: context,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: const Text('Take a photo'),
-              onTap: () => Navigator.pop(context, ImageSource.camera),
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('Choose from gallery'),
-              onTap: () => Navigator.pop(context, ImageSource.gallery),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (source == null || session != _api.sessionVersion || !mounted) return;
-    final photo = await ImagePicker().pickImage(source: source);
-    if (mounted && session == _api.sessionVersion && photo != null) {
-      setState(() => onPicked(photo));
+  bool get _androidPicker =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  Future<void> _validatePickedPhoto(XFile photo) async {
+    if (await photo.length() > 5 * 1024 * 1024) {
+      throw const ApiError('Choose a photo no larger than 5 MB.');
     }
-  });
+  }
+
+  Future<void> _recoverPhoto() async {
+    if (!_androidPicker) return;
+    final session = _api.sessionVersion;
+    try {
+      final target = await _api.takePhotoTarget();
+      if (target == null || !mounted || session != _api.sessionVersion) return;
+      final lost = await ImagePicker().retrieveLostData();
+      if (lost.exception != null) throw lost.exception!;
+      final files = lost.files;
+      if (files == null || files.isEmpty) return;
+      final photo = files.first;
+      await _validatePickedPhoto(photo);
+      if (!mounted || session != _api.sessionVersion) return;
+      final task = target.task;
+      setState(() {
+        if (_api.role == 'requester' && task == null) {
+          _photo = _recoveredRequestPhoto = photo;
+        } else if (_api.role == 'technician' && task != null) {
+          _recoveredTaskPhotos[task] = photo;
+        }
+      });
+    } on Exception catch (error) {
+      if (mounted && session == _api.sessionVersion) {
+        setState(() => _error = _message(error));
+      }
+    }
+  }
+
+  Future<void> _pickPhoto(ValueChanged<XFile> onPicked, {int? task}) =>
+      _perform(() async {
+        final session = _api.sessionVersion;
+        final source = await showModalBottomSheet<ImageSource>(
+          context: context,
+          builder: (context) => SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.photo_camera_outlined),
+                  title: const Text('Take a photo'),
+                  onTap: () => Navigator.pop(context, ImageSource.camera),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.photo_library_outlined),
+                  title: const Text('Choose from gallery'),
+                  onTap: () => Navigator.pop(context, ImageSource.gallery),
+                ),
+              ],
+            ),
+          ),
+        );
+        if (source == null || session != _api.sessionVersion || !mounted) {
+          return;
+        }
+        if (_androidPicker) await _api.rememberPhotoTarget(task);
+        final XFile? photo;
+        try {
+          photo = await ImagePicker().pickImage(
+            source: source,
+            maxWidth: 1920,
+            maxHeight: 1920,
+            imageQuality: 82,
+          );
+        } finally {
+          if (_androidPicker && session == _api.sessionVersion) {
+            await _api.takePhotoTarget();
+          }
+        }
+        if (photo case final XFile picked) {
+          await _validatePickedPhoto(picked);
+          if (mounted && session == _api.sessionVersion) {
+            setState(() => onPicked(picked));
+          }
+        }
+      });
 
   Future<void> _submit() => _perform(() async {
-    if (!_submissionReady || !_requestForm.currentState!.validate()) return;
-    final photo = _photo;
-    if (photo == null) throw const ApiError('Choose a photo of the issue.');
-    final room = _room!;
-    final category = _category!;
-    final description = _description.text.trim();
+    if (!_submissionReady) return;
     final existing = _submissionKey;
     if (existing != null) {
       if (!_retrySubmission) return;
@@ -503,20 +594,37 @@ class _RequestScreenState extends State<RequestScreen> {
         return;
       }
     }
+    var payload = _submissionPayload;
+    if (payload == null) {
+      if (!_requestForm.currentState!.validate()) return;
+      final photo = _photo;
+      if (photo == null) throw const ApiError('Choose a photo of the issue.');
+      await _validatePickedPhoto(photo);
+      await _api.saveDraft(_currentDraft, submission: true);
+      payload = await _api.loadDraft(submission: true);
+      if (payload == null || payload.photo == null) {
+        throw const ApiError(
+          'The photo could not be saved for upload. Choose it again.',
+        );
+      }
+    }
+    final saved = payload;
     final key = existing ?? await _api.rememberSubmission();
     if (!mounted) return;
     setState(() {
       _submissionKey = key;
+      _submissionPayload = saved;
+      _photo = saved.photo;
       _retrySubmission = false;
       _lockSubmissionFields = true;
     });
     final String reference;
     try {
       reference = await _api.submit(
-        room: room,
-        category: category,
-        description: description,
-        photo: photo,
+        room: saved.room!,
+        category: saved.category!,
+        description: saved.description.trim(),
+        photo: saved.photo!,
         submissionKey: key,
       );
     } on SubmissionUnconfirmed catch (error) {
@@ -534,6 +642,7 @@ class _RequestScreenState extends State<RequestScreen> {
         if (mounted) {
           setState(() {
             _submissionKey = existing;
+            _submissionPayload = null;
             _retrySubmission = existing != null;
             _lockSubmissionFields = false;
           });
@@ -557,12 +666,14 @@ class _RequestScreenState extends State<RequestScreen> {
   }
 
   Future<void> _finishSubmission(String key, String reference) async {
+    await _api.saveDraft(null, submission: true);
     await _api.saveDraft(null);
     await _api.forgetSubmission(key);
     if (!mounted) return;
     setState(() {
       _reference = reference;
       _submissionKey = null;
+      _submissionPayload = null;
       _hasDraft = false;
       _lockSubmissionFields = _retrySubmission = false;
       _error = null;
@@ -1037,7 +1148,7 @@ class _RequestScreenState extends State<RequestScreen> {
                   : () => setState(() {
                       if (_selectedTask?.id != item.id) {
                         _workNote.text = _pendingProgress[item.id]?.note ?? '';
-                        _completionPhoto = null;
+                        _completionPhoto = _recoveredTaskPhotos[item.id];
                       }
                       _selectedTask = item;
                     }),
@@ -1089,7 +1200,10 @@ class _RequestScreenState extends State<RequestScreen> {
         OutlinedButton.icon(
           onPressed: _busy
               ? null
-              : () => _pickPhoto((photo) => _completionPhoto = photo),
+              : () => _pickPhoto((photo) {
+                  _completionPhoto = photo;
+                  _recoveredTaskPhotos[_selectedTask!.id] = photo;
+                }, task: _selectedTask!.id),
           icon: const Icon(Icons.add_a_photo_outlined),
           label: Text(
             _completionPhoto == null
@@ -1142,7 +1256,10 @@ class _RequestScreenState extends State<RequestScreen> {
                       );
                       if (mounted) {
                         _workNote.clear();
-                        setState(() => _completionPhoto = null);
+                        setState(() {
+                          _completionPhoto = null;
+                          _recoveredTaskPhotos.remove(_selectedTask?.id);
+                        });
                       }
                     }),
               icon: const Icon(Icons.check_circle_outline),
@@ -1223,7 +1340,6 @@ class _RequestScreenState extends State<RequestScreen> {
         ),
       ),
     ),
-    _loadMore(_Section.notifications),
     _loadMore(_Section.notifications),
   ]);
 
@@ -1600,7 +1716,6 @@ class _RequestScreenState extends State<RequestScreen> {
         ),
       ),
     ),
-    _loadMore(_Section.notifications),
     _loadMore(_Section.notifications),
   ]);
 

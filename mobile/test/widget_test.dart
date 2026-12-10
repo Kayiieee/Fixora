@@ -29,6 +29,59 @@ Future<void> _signIn(WidgetTester tester, String username) async {
 }
 
 void main() {
+  for (final role in ['requester', 'technician']) {
+    testWidgets('$role notification inbox has one pagination control', (
+      tester,
+    ) async {
+      FlutterSecureStorage.setMockInitialValues({
+        'fixora.session': jsonEncode({
+          'access': 'existing',
+          'refresh': 'refresh',
+          'role': role,
+          'userId': 8,
+        }),
+      });
+      final api = FixoraApi(
+        client: MockClient((request) async {
+          if (!request.url.path.endsWith('notifications/')) {
+            return _json({'results': []});
+          }
+          final next = request.url.queryParameters['page'] == '2';
+          return _json({
+            'count': 2,
+            'next': next ? null : '?page=2',
+            'results': [
+              {
+                'id': next ? 2 : 1,
+                'kind': 'status',
+                'reference': next ? 'second-notice' : 'first-notice',
+              },
+            ],
+          });
+        }),
+      );
+      addTearDown(api.dispose);
+      await tester.pumpWidget(FixoraApp(api: api));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text(
+            role == 'requester' ? 'Updates' : 'Notifications',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final button = find.text('Load more notifications');
+      expect(button, findsOneWidget);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.text('first-notice'), findsOneWidget);
+      expect(find.text('second-notice'), findsOneWidget);
+      expect(button, findsNothing);
+    });
+  }
+
   testWidgets('Requester can open the sign-in form and sees required fields', (
     tester,
   ) async {

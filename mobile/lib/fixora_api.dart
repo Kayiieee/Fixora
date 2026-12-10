@@ -511,6 +511,38 @@ class FixoraApi extends ChangeNotifier {
   Future<String> _pendingStorageKey() async =>
       'fixora.pending_submission.${await _accountId()}';
 
+  static const _photoTargetKey = 'fixora.photo_picker_target';
+
+  Future<void> rememberPhotoTarget(int? task) async {
+    final version = _sessionVersion;
+    final account = await _accountId();
+    await _queueStorage(() async {
+      if (version != _sessionVersion) throw const SessionExpired();
+      await _storage.write(
+        key: _photoTargetKey,
+        value: jsonEncode({'account': account, 'task': task}),
+      );
+    });
+    if (version != _sessionVersion) throw const SessionExpired();
+  }
+
+  Future<({int? task})?> takePhotoTarget() async {
+    final version = _sessionVersion;
+    final account = await _accountId();
+    ({int? task})? target;
+    await _queueStorage(() async {
+      if (version != _sessionVersion) throw const SessionExpired();
+      final stored = await _storage.read(key: _photoTargetKey);
+      if (stored == null) return;
+      final data = jsonDecode(stored) as Map<String, dynamic>;
+      if (data['account'] != account) return;
+      target = (task: data['task'] as int?);
+      await _storage.delete(key: _photoTargetKey);
+    });
+    if (version != _sessionVersion) throw const SessionExpired();
+    return target;
+  }
+
   Future<File> _draftPhoto(int account, String photoId) async {
     final folder = await _draftDirectory();
     await folder.create(recursive: true);
@@ -519,10 +551,14 @@ class FixoraApi extends ChangeNotifier {
     );
   }
 
-  Future<RequestDraft?> loadDraft() async {
+  String _draftKey(int account, bool submission) => submission
+      ? 'fixora.submission_payload.$account'
+      : 'fixora.draft.$account';
+
+  Future<RequestDraft?> loadDraft({bool submission = false}) async {
     final version = _sessionVersion;
     final account = await _accountId();
-    final raw = await _storage.read(key: 'fixora.draft.$account');
+    final raw = await _storage.read(key: _draftKey(account, submission));
     if (raw == null) return null;
     final data = jsonDecode(raw) as Map<String, dynamic>;
     final photoId = data['photoId'] as String?;
@@ -538,10 +574,10 @@ class FixoraApi extends ChangeNotifier {
     );
   }
 
-  Future<void> saveDraft(RequestDraft? draft) async {
+  Future<void> saveDraft(RequestDraft? draft, {bool submission = false}) async {
     final version = _sessionVersion;
     final account = await _accountId();
-    final key = 'fixora.draft.$account';
+    final key = _draftKey(account, submission);
     await _queueStorage(() async {
       if (version != _sessionVersion) throw const SessionExpired();
       final previous = await _storage.read(key: key);
