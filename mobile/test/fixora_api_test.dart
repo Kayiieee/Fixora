@@ -97,21 +97,25 @@ void main() {
             return jsonResponse({'detail': 'Expired'}, 401);
           }
           expect(request.headers['Authorization'], 'Bearer access-next');
-          if (path.endsWith('content/')) {
+          if (path.endsWith('preview/')) {
             return http.Response.bytes([1, 2, 3], 200);
           }
-          return jsonResponse({'results': []});
+          expect(path, endsWith('notifications/'));
+          expect(request.url.queryParameters['page'], '2');
+          return jsonResponse({'count': 42, 'next': '?page=3', 'results': []});
         }),
       );
       addTearDown(api.dispose);
 
       await api.signIn('requester', 'test-password');
-      final result = await Future.wait([
-        api.notifications(),
-        api.attachmentContent(10, 11),
-      ]);
-      expect(result[0], isEmpty);
-      expect(result[1], [1, 2, 3]);
+      final (notifications, preview) = await (
+        api.notifications(page: 2),
+        api.attachmentContent(10, 11, preview: true),
+      ).wait;
+      expect(notifications.items, isEmpty);
+      expect(notifications.total, 42);
+      expect(notifications.nextPage, 3);
+      expect(preview, [1, 2, 3]);
       expect(refreshCount, 1);
     },
   );

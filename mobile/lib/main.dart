@@ -97,6 +97,9 @@ class _RequestScreenState extends State<RequestScreen> {
   List<ReferenceOption> _categories = [];
   List<RequestSummary> _requests = [];
   List<NotificationItem> _notifications = [];
+  int? _nextRequests;
+  int? _nextNotifications;
+  int? _requestCount;
 
   bool get _progressUnconfirmed =>
       _pendingProgress.containsKey(_selectedTask?.id);
@@ -155,6 +158,7 @@ class _RequestScreenState extends State<RequestScreen> {
       _buildings = _rooms = _categories = [];
       _requests = [];
       _notifications = [];
+      _nextRequests = _nextNotifications = _requestCount = null;
       _loads.clear();
       _loadErrors.clear();
       _username.clear();
@@ -219,14 +223,62 @@ class _RequestScreenState extends State<RequestScreen> {
     }
   }
 
-  Future<void> _loadRequests() =>
-      _loadSection(_Section.requests, _api.requests, _applyRequests);
-
-  Future<void> _loadNotifications() => _loadSection(
-    _Section.notifications,
-    _api.notifications,
-    (value) => _notifications = value,
+  Future<void> _loadRequests({int page = 1}) => _loadSection(
+    _Section.requests,
+    () => _api.requests(page: page),
+    (result) {
+      _nextRequests = result.nextPage;
+      _requestCount = result.total;
+      _applyRequests(
+        page == 1
+            ? result.items
+            : [
+                ...{
+                  for (final item in [..._requests, ...result.items])
+                    item.id: item,
+                }.values,
+              ],
+      );
+    },
   );
+
+  Future<void> _loadNotifications({int page = 1}) => _loadSection(
+    _Section.notifications,
+    () => _api.notifications(page: page),
+    (result) {
+      _nextNotifications = result.nextPage;
+      _notifications = page == 1
+          ? result.items
+          : [
+              ...{
+                for (final item in [..._notifications, ...result.items])
+                  item.id: item,
+              }.values,
+            ];
+    },
+  );
+
+  Future<void> _markRead(int id) => _perform(() async {
+    final item = await _api.markNotificationRead(id);
+    if (!mounted) return;
+    setState(
+      () => _notifications = [
+        for (final current in _notifications) current.id == id ? item : current,
+      ],
+    );
+  });
+
+  Widget _loadMore(_Section section) {
+    final requests = section == _Section.requests;
+    final page = requests ? _nextRequests : _nextNotifications;
+    if (page == null) return const SizedBox.shrink();
+    Future<void> load() =>
+        requests ? _loadRequests(page: page) : _loadNotifications(page: page);
+    return OutlinedButton(
+      onPressed: _loads.containsKey(section) ? null : load,
+      child: Text(requests ? 'Load more requests' : 'Load more notifications'),
+    );
+  }
 
   Future<void> _loadPendingSubmission() =>
       _loadSection(_Section.submission, _api.pendingSubmission, (key) {
@@ -680,19 +732,18 @@ class _RequestScreenState extends State<RequestScreen> {
   }
 
   Future<void> _changeTask(
-    Future<void> Function(int id) action, {
-    String? expectedStatus,
+    Future<RequestSummary> Function(int id) action, {
+    required String expectedStatus,
   }) async {
     final id = _selectedTask!.id;
+    RequestSummary current;
     try {
-      await action(id);
+      current = await action(id);
     } on Exception catch (error) {
       final uncertain = _isUncertain(error);
-      if (expectedStatus == null ||
-          (!uncertain && !(error is ApiError && error.status == 409))) {
+      if (!uncertain && !(error is ApiError && error.status == 409)) {
         rethrow;
       }
-      final RequestSummary current;
       try {
         current = await _api.request(id);
       } on SessionExpired {
@@ -700,10 +751,21 @@ class _RequestScreenState extends State<RequestScreen> {
       } on Exception {
         throw error;
       }
-      if (mounted) setState(() => _selectedTask = current);
-      if (current.status != expectedStatus) rethrow;
+      if (current.status != expectedStatus) {
+        _updateTask(current);
+        rethrow;
+      }
     }
-    await _loadRequests();
+    _updateTask(current);
+  }
+
+  void _updateTask(RequestSummary updated) {
+    if (!mounted) return;
+    setState(
+      () => _applyRequests([
+        for (final item in _requests) item.id == updated.id ? updated : item,
+      ]),
+    );
   }
 
   Future<void> _saveProgress() async {
@@ -713,9 +775,7 @@ class _RequestScreenState extends State<RequestScreen> {
       () => (key: FixoraApi.newOperationKey(), note: _workNote.text.trim()),
     );
     try {
-      await _changeTask(
-        (id) => _api.addProgress(id, pending.note, pending.key),
-      );
+      await _api.addProgress(id, pending.note, pending.key);
     } on Exception catch (error) {
       if (_isUncertain(error)) {
         throw const ApiError(
@@ -747,11 +807,11 @@ class _RequestScreenState extends State<RequestScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '${_requests.length}',
+              '${_requestCount ?? _requests.length}',
               style: Theme.of(context).textTheme.displaySmall
                   ?.copyWith(fontWeight: FontWeight.w800),
             ),
-            const Text('Assigned tasks'),
+            Text(_requestCount == null ? 'Loaded tasks' : 'Assigned tasks'),
             const SizedBox(height: 14),
             FilledButton.icon(
               onPressed: () => setState(() => _tab = 1),
@@ -765,7 +825,7 @@ class _RequestScreenState extends State<RequestScreen> {
     const SizedBox(height: 16),
     if (_notifications.isNotEmpty)
       Text(
-        '${_notifications.where((item) => !item.read).length} unread notifications',
+        '${_notifications.where((item) => !item.read).length} unread in loaded notifications',
         style: Theme.of(context).textTheme.titleMedium
             ?.copyWith(fontWeight: FontWeight.w700),
       ),
@@ -815,6 +875,7 @@ class _RequestScreenState extends State<RequestScreen> {
             ),
           ),
         ),
+      _loadMore(_Section.requests),
     ] else ...[
       Align(
         alignment: Alignment.centerLeft,
@@ -945,12 +1006,7 @@ class _RequestScreenState extends State<RequestScreen> {
               ),
               title: Text(item.kind),
               subtitle: Text(item.reference),
-              onTap: item.read
-                  ? null
-                  : () => _perform(() async {
-                      await _api.markNotificationRead(item.id);
-                      await _loadNotifications();
-                    }),
+              onTap: item.read ? null : () => _markRead(item.id),
             ),
           ),
       const SizedBox(height: 8),
@@ -994,15 +1050,12 @@ class _RequestScreenState extends State<RequestScreen> {
           ),
           title: Text(item.kind),
           subtitle: Text(item.reference),
-          onTap: item.read
-              ? null
-              : () => _perform(() async {
-                  await _api.markNotificationRead(item.id);
-                  await _loadNotifications();
-                }),
+          onTap: item.read ? null : () => _markRead(item.id),
         ),
       ),
     ),
+    _loadMore(_Section.notifications),
+    _loadMore(_Section.notifications),
   ]);
 
   Widget _technicianProfileView(BuildContext context) => _page([
@@ -1307,6 +1360,7 @@ class _RequestScreenState extends State<RequestScreen> {
         'Your submitted requests will appear here.',
       ),
     ..._requests.map((item) => _requestCard(context, item)),
+    _loadMore(_Section.requests),
   ]);
 
   Widget _requestCard(BuildContext context, RequestSummary item) => Card(
@@ -1373,15 +1427,12 @@ class _RequestScreenState extends State<RequestScreen> {
             style: const TextStyle(fontWeight: FontWeight.w700),
           ),
           subtitle: Text(item.reference),
-          onTap: item.read
-              ? null
-              : () => _perform(() async {
-                  await _api.markNotificationRead(item.id);
-                  await _loadNotifications();
-                }),
+          onTap: item.read ? null : () => _markRead(item.id),
         ),
       ),
     ),
+    _loadMore(_Section.notifications),
+    _loadMore(_Section.notifications),
   ]);
 
   Widget _empty(
@@ -1442,17 +1493,24 @@ class _RequestScreenState extends State<RequestScreen> {
                     width: 190,
                     child: _RetryableContent<Uint8List>(
                       key: ValueKey((requestId, items[index].id)),
-                      load: () =>
-                          _api.attachmentContent(requestId, items[index].id),
+                      load: () => _api.attachmentContent(
+                        requestId,
+                        items[index].id,
+                        preview: true,
+                      ),
                       errorMessage: 'Photo could not be loaded.',
-                      content: (context, image) => ClipRRect(
-                        borderRadius: BorderRadius.circular(16),
-                        child: Image.memory(
-                          image,
-                          width: 190,
-                          height: 150,
-                          fit: BoxFit.cover,
-                          semanticLabel: '${items[index].purpose} evidence',
+                      content: (context, image) => InkWell(
+                        onTap: () => _showEvidence(requestId, items[index]),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: Image.memory(
+                            image,
+                            width: 190,
+                            height: 150,
+                            fit: BoxFit.cover,
+                            semanticLabel:
+                                'Open ${items[index].purpose} evidence',
+                          ),
                         ),
                       ),
                     ),
@@ -1462,6 +1520,35 @@ class _RequestScreenState extends State<RequestScreen> {
             ],
           );
         },
+      );
+
+  Future<void> _showEvidence(int requestId, AttachmentItem attachment) =>
+      showDialog<void>(
+        context: context,
+        builder: (context) => Dialog(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Align(
+                alignment: Alignment.centerRight,
+                child: IconButton(
+                  tooltip: 'Close photo',
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close),
+                ),
+              ),
+              Flexible(
+                child: _RetryableContent<Uint8List>(
+                  load: () => _api.attachmentContent(requestId, attachment.id),
+                  errorMessage: 'Original photo could not be loaded.',
+                  content: (context, image) => InteractiveViewer(
+                    child: Image.memory(image, fit: BoxFit.contain),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       );
 
   Future<void> _showRequest(

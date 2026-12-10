@@ -6,6 +6,7 @@ from unittest.mock import patch
 from django.test import TestCase
 from django.urls import reverse
 from PIL import Image
+from rest_framework.test import APIClient
 
 from accounts.models import Role, User
 from facilities.models import Building, Category, Room
@@ -56,6 +57,23 @@ class WebEvidenceTests(TestCase):
         original.save(self.original_file, format="JPEG", quality=88)
         self.attachment.byte_size = self.original_file.stat().st_size
         self.attachment.save(update_fields=["byte_size"])
+
+    def test_api_preview_is_small_and_uses_request_attachment_permissions(self):
+        self.save_original()
+        client = APIClient()
+        url = reverse("request-attachment-preview", args=[self.request.pk, self.attachment.pk])
+        client.force_authenticate(self.technician)
+        self.assertEqual(client.get(url).status_code, 404)
+        client.force_authenticate(self.requester)
+        response = client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Cache-Control"], "private, no-store")
+        content = b"".join(response.streaming_content)
+        self.assertLess(len(content), self.attachment.byte_size * 0.30)
+        with Image.open(BytesIO(content)) as image:
+            self.assertEqual(image.size, PREVIEW_SIZE)
+        wrong_request = reverse("request-attachment-preview", args=[self.other_request.pk, self.attachment.pk])
+        self.assertEqual(client.get(wrong_request).status_code, 404)
 
     def test_detail_loads_only_previews_and_links_to_originals(self):
         detail = self.client.get(reverse("operations-request-detail", args=[self.request.pk]))

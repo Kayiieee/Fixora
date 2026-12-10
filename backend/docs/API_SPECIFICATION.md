@@ -25,6 +25,7 @@ Base path is `/api/v1/`. Endpoints use DRF. Roles are R requester, A maintenance
 | GET requests/{id}/history/ | R/A/T | Scoped timestamped timeline |
 | GET, POST requests/{id}/attachments/ | GET R/A/T, POST T within approved stage | Metadata listing or multipart work evidence |
 | GET requests/{id}/attachments/{file_id}/content/ | R/A/T | Protected binary response |
+| GET requests/{id}/attachments/{file_id}/preview/ | R/A/T | Protected JPEG preview up to 480 × 360 |
 | GET notifications/ | R/A/T | Own inbox with optional read-state filter |
 | POST notifications/{id}/read/ | R/A/T | Mark own item read idempotently |
 | GET reports/pending/, completed/, workload/, turnaround/ | A | Actual records and aggregates, date and relevant dimensions |

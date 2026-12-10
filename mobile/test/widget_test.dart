@@ -180,11 +180,16 @@ void main() {
           }
           if (request.url.path.endsWith('requests/')) {
             requestLoads++;
+            final isNext = request.url.queryParameters['page'] == '2';
             return _json({
+              'count': 2,
+              'next': isNext
+                  ? null
+                  : 'http://server.invalid/api/v1/requests/?page=2',
               'results': [
                 {
-                  'id': 10,
-                  'reference': 'available-request',
+                  'id': isNext ? 11 : 10,
+                  'reference': isNext ? 'next-request' : 'available-request',
                   'status': 'submitted',
                   'description':
                       'Fixture to display even when notifications fail',
@@ -201,6 +206,11 @@ void main() {
       await tester.tap(find.text('My requests'));
       await tester.pumpAndSettle();
       expect(find.text('available-request'), findsOneWidget);
+      await tester.tap(find.text('Load more requests'));
+      await tester.pumpAndSettle();
+      expect(find.text('available-request'), findsOneWidget);
+      expect(find.text('next-request'), findsOneWidget);
+      expect(find.text('Load more requests'), findsNothing);
       expect(find.text('Updates unavailable'), findsNothing);
       await tester.tap(find.text('Updates'));
       await tester.pumpAndSettle();
@@ -209,7 +219,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('You are all caught up'), findsOneWidget);
       expect(notificationLoads, 2);
-      expect(requestLoads, 1);
+      expect(requestLoads, 2);
     },
   );
 }

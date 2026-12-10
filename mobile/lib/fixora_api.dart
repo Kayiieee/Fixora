@@ -17,6 +17,8 @@ typedef RequestDraft = ({
   XFile? photo,
 });
 
+typedef ResultPage<T> = ({List<T> items, int? total, int? nextPage});
+
 class ApiError implements Exception {
   const ApiError(this.message, [this.status]);
   final String message;
@@ -664,11 +666,27 @@ class FixoraApi extends ChangeNotifier {
     }
   }
 
-  Future<List<RequestSummary>> requests() async {
-    final result = _read(await _request('GET', 'requests/'));
-    return (result['results'] as List)
-        .map((item) => RequestSummary.fromJson(item as Map<String, dynamic>))
-        .toList();
+  Future<ResultPage<RequestSummary>> requests({int page = 1}) =>
+      _listPage('requests/', page, RequestSummary.fromJson);
+
+  Future<ResultPage<T>> _listPage<T>(
+    String path,
+    int page,
+    T Function(Map<String, dynamic>) parse,
+  ) async {
+    final result = _read(await _request('GET', path, query: {'page': '$page'}));
+    final next = result['next'] as String?;
+    final nextPage = next == null
+        ? null
+        : int.tryParse(Uri.tryParse(next)?.queryParameters['page'] ?? '');
+    return (
+      items: (result['results'] as List)
+          .cast<Map<String, dynamic>>()
+          .map(parse)
+          .toList(),
+      total: result['count'] as int?,
+      nextPage: nextPage != null && nextPage > page ? nextPage : null,
+    );
   }
 
   Future<RequestSummary> request(int id) async =>
@@ -692,10 +710,14 @@ class FixoraApi extends ChangeNotifier {
           .map((item) => AttachmentItem.fromJson(item as Map<String, dynamic>))
           .toList();
 
-  Future<Uint8List> attachmentContent(int requestId, int attachmentId) async {
+  Future<Uint8List> attachmentContent(
+    int requestId,
+    int attachmentId, {
+    bool preview = false,
+  }) async {
     final response = await _request(
       'GET',
-      'requests/$requestId/attachments/$attachmentId/content/',
+      'requests/$requestId/attachments/$attachmentId/${preview ? 'preview' : 'content'}/',
     );
     if (response.statusCode >= 400) _read(response);
     return response.bodyBytes;
@@ -705,9 +727,9 @@ class FixoraApi extends ChangeNotifier {
     _read(await _request('POST', 'requests/$id/acknowledge/'));
   }
 
-  Future<void> startRequest(int id) async {
-    _read(await _request('POST', 'requests/$id/start/'));
-  }
+  Future<RequestSummary> startRequest(int id) async => RequestSummary.fromJson(
+    _read(await _request('POST', 'requests/$id/start/')),
+  );
 
   Future<void> addProgress(int id, String note, String operationKey) async {
     _read(
@@ -719,33 +741,36 @@ class FixoraApi extends ChangeNotifier {
     );
   }
 
-  Future<void> completeRequest(int id, String note, XFile photo) async {
+  Future<RequestSummary> completeRequest(
+    int id,
+    String note,
+    XFile photo,
+  ) async {
     if (await photo.length() > 5 * 1024 * 1024) {
       throw const ApiError('Choose a photo no larger than 5 MB.', 400);
     }
-    _read(
-      await _authenticated((token, version) async {
-        final request =
-            http.MultipartRequest('POST', _url('requests/$id/complete/'))
-              ..fields['note'] = note
-              ..files.add(
-                await http.MultipartFile.fromPath('photo', photo.path),
-              );
-        return _send(request, token, version);
-      }),
+    return RequestSummary.fromJson(
+      _read(
+        await _authenticated((token, version) async {
+          final request =
+              http.MultipartRequest('POST', _url('requests/$id/complete/'))
+                ..fields['note'] = note
+                ..files.add(
+                  await http.MultipartFile.fromPath('photo', photo.path),
+                );
+          return _send(request, token, version);
+        }),
+      ),
     );
   }
 
-  Future<List<NotificationItem>> notifications() async {
-    final result = _read(await _request('GET', 'notifications/'));
-    return (result['results'] as List)
-        .map((item) => NotificationItem.fromJson(item as Map<String, dynamic>))
-        .toList();
-  }
+  Future<ResultPage<NotificationItem>> notifications({int page = 1}) =>
+      _listPage('notifications/', page, NotificationItem.fromJson);
 
-  Future<void> markNotificationRead(int id) async {
-    _read(await _request('POST', 'notifications/$id/read/'));
-  }
+  Future<NotificationItem> markNotificationRead(int id) async =>
+      NotificationItem.fromJson(
+        _read(await _request('POST', 'notifications/$id/read/')),
+      );
 
   Future<Map<String, dynamic>> profile() async =>
       _read(await _request('GET', 'me/'));
