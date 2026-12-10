@@ -56,6 +56,8 @@ class FixoraApp extends StatelessWidget {
 
 enum _Section { references, rooms, requests, notifications, submission, draft }
 
+enum _AccountPage { welcome, login, register }
+
 class RequestScreen extends StatefulWidget {
   const RequestScreen({super.key, this.api});
   final FixoraApi? api;
@@ -69,6 +71,11 @@ class _RequestScreenState extends State<RequestScreen> {
   final _requestForm = GlobalKey<FormState>();
   final _username = TextEditingController();
   final _password = TextEditingController();
+  final _displayName = TextEditingController();
+  final _confirmPassword = TextEditingController();
+  _AccountPage _accountPage = _AccountPage.welcome;
+  bool _showPassword = false;
+  String? _accountNotice;
   final _description = TextEditingController();
   final _workNote = TextEditingController();
   bool _signedIn = false;
@@ -117,6 +124,8 @@ class _RequestScreenState extends State<RequestScreen> {
     if (widget.api == null) _api.dispose();
     _username.dispose();
     _password.dispose();
+    _displayName.dispose();
+    _confirmPassword.dispose();
     _description.dispose();
     _workNote.dispose();
     super.dispose();
@@ -146,6 +155,9 @@ class _RequestScreenState extends State<RequestScreen> {
     PaintingBinding.instance.imageCache.clearLiveImages();
     setState(() {
       _signedIn = false;
+      _accountPage = _AccountPage.login;
+      _accountNotice = null;
+      _showPassword = false;
       _tab = 0;
       _error = _signingOut ? null : const SessionExpired().message;
       _reference = _submissionKey = null;
@@ -163,6 +175,8 @@ class _RequestScreenState extends State<RequestScreen> {
       _loadErrors.clear();
       _username.clear();
       _password.clear();
+      _displayName.clear();
+      _confirmPassword.clear();
       _description.clear();
       _workNote.clear();
     });
@@ -379,6 +393,33 @@ class _RequestScreenState extends State<RequestScreen> {
     unawaited(_loadForRole());
   });
 
+  void _openAccountPage(_AccountPage page) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _accountPage = page;
+      _password.clear();
+      _confirmPassword.clear();
+      _showPassword = false;
+      _error = _accountNotice = null;
+    });
+  }
+
+  Future<void> _register() => _perform(() async {
+    if (!_loginForm.currentState!.validate()) return;
+    final username = await _api.register(
+      username: _username.text.trim(),
+      displayName: _displayName.text.trim(),
+      password: _password.text,
+    );
+    if (!mounted) return;
+    _openAccountPage(_AccountPage.login);
+    setState(() {
+      _username.text = username;
+      _displayName.clear();
+      _accountNotice = 'Your account is ready. Sign in to continue.';
+    });
+  });
+
   Future<void> _loadReferences() => _loadSection(
     _Section.references,
     () => Future.wait([
@@ -540,7 +581,7 @@ class _RequestScreenState extends State<RequestScreen> {
           ? const Center(child: CircularProgressIndicator())
           : _signedIn
           ? _signedInView(context)
-          : _login(context),
+          : _accountScreen(context),
     ),
     bottomNavigationBar: _signedIn && _api.role == 'requester'
         ? NavigationBar(
@@ -619,86 +660,214 @@ class _RequestScreenState extends State<RequestScreen> {
     ],
   );
 
-  Widget _login(BuildContext context) => ListView(
-    key: const ValueKey('login'),
-    padding: const EdgeInsets.fromLTRB(24, 56, 24, 24),
-    children: [
-      CircleAvatar(
-        radius: 32,
-        backgroundColor: Theme.of(context).colorScheme.primary,
-        child: const Icon(Icons.build_rounded, size: 34, color: Colors.white),
-      ).animate().scale(duration: 450.ms, curve: Curves.easeOutBack),
-      const SizedBox(height: 14),
-      const Text(
-        'Fixora',
-        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-      ),
-      const SizedBox(height: 28),
-      Text(
-        'Welcome to Fixora',
-        style: Theme.of(context).textTheme.headlineMedium
-            ?.copyWith(fontWeight: FontWeight.w800),
-      ).animate().fadeIn(duration: 400.ms),
-      const SizedBox(height: 8),
-      Text(
-        'Report an issue and follow every step until it is fixed.',
-        style: Theme.of(context).textTheme.bodyLarge,
-      ),
-      const SizedBox(height: 32),
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Form(
-            key: _loginForm,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Campus account',
-                  style: Theme.of(context).textTheme.titleLarge
-                      ?.copyWith(fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 18),
-                TextFormField(
-                  controller: _username,
-                  decoration: const InputDecoration(
-                    labelText: 'Username',
-                    prefixIcon: Icon(Icons.person_outline),
+  Widget _accountScreen(BuildContext context) {
+    final theme = Theme.of(context);
+    final welcome = _accountPage == _AccountPage.welcome;
+    final registering = _accountPage == _AccountPage.register;
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 480),
+        child: ListView(
+          key: ValueKey(_accountPage),
+          children: [
+            ClipPath(
+              clipper: const _AccountWave(),
+              child: Container(
+                height: welcome ? 275 : 170,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      const Color(0xFF092D4A),
+                      theme.colorScheme.primary,
+                    ],
                   ),
-                  validator: _required,
                 ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _password,
-                  obscureText: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Password',
-                    prefixIcon: Icon(Icons.lock_outline),
+                alignment: Alignment.center,
+                padding: const EdgeInsets.only(bottom: 22),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(24),
                   ),
-                  validator: _required,
-                ),
-                if (_error != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Text(
-                      _error!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Image.asset(
+                      'assets/fixora-logo.png',
+                      width: welcome ? 104 : 70,
+                      height: welcome ? 104 : 70,
+                      cacheWidth: welcome ? 312 : 210,
+                      fit: BoxFit.contain,
+                      semanticLabel: 'Fixora logo',
                     ),
                   ),
-                const SizedBox(height: 20),
-                FilledButton.icon(
-                  onPressed: _busy ? null : _signIn,
-                  icon: const Icon(Icons.arrow_forward_rounded),
-                  label: const Text('Sign in'),
                 ),
-              ],
+              ),
             ),
-          ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 18, 24, 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    welcome
+                        ? 'Welcome to Fixora'
+                        : registering
+                        ? 'Create an account'
+                        : 'Sign in to Fixora',
+                    style: theme.textTheme.headlineMedium?.copyWith(
+                      color: const Color(0xFF092D4A),
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  if (welcome) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      'Report a maintenance issue on campus. Open to everyone.',
+                      style: theme.textTheme.bodyLarge,
+                    ),
+                  ],
+                  if (_error != null || _accountNotice != null) ...[
+                    const SizedBox(height: 12),
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        _error ?? _accountNotice!,
+                        style: TextStyle(
+                          color: _error == null
+                              ? theme.colorScheme.primary
+                              : theme.colorScheme.error,
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 24),
+                  if (welcome)
+                    FilledButton.icon(
+                      onPressed: () => _openAccountPage(_AccountPage.login),
+                      label: const Text('Get started'),
+                      icon: const Icon(Icons.arrow_forward_rounded),
+                    )
+                  else
+                    _accountForm(registering),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
-    ],
+    );
+  }
+
+  Widget _accountForm(bool registering) => AutofillGroup(
+    child: Form(
+      key: _loginForm,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (registering) ...[
+            TextFormField(
+              controller: _displayName,
+              enabled: !_busy,
+              autofillHints: const [AutofillHints.name],
+              textInputAction: TextInputAction.next,
+              decoration: const InputDecoration(
+                labelText: 'Display name',
+                prefixIcon: Icon(Icons.badge_outlined),
+              ),
+              validator: _required,
+            ),
+            const SizedBox(height: 12),
+          ],
+          TextFormField(
+            controller: _username,
+            enabled: !_busy,
+            autofillHints: [
+              registering ? AutofillHints.newUsername : AutofillHints.username,
+            ],
+            textInputAction: TextInputAction.next,
+            autocorrect: false,
+            decoration: const InputDecoration(
+              labelText: 'Username',
+              prefixIcon: Icon(Icons.person_outline),
+            ),
+            validator: _required,
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: _password,
+            enabled: !_busy,
+            autofillHints: [
+              registering ? AutofillHints.newPassword : AutofillHints.password,
+            ],
+            obscureText: !_showPassword,
+            textInputAction: registering
+                ? TextInputAction.next
+                : TextInputAction.done,
+            onFieldSubmitted: registering || _busy ? null : (_) => _signIn(),
+            decoration: InputDecoration(
+              labelText: 'Password',
+              prefixIcon: const Icon(Icons.lock_outline),
+              suffixIcon: IconButton(
+                tooltip: _showPassword ? 'Hide password' : 'Show password',
+                onPressed: _busy
+                    ? null
+                    : () => setState(() => _showPassword = !_showPassword),
+                icon: Icon(
+                  _showPassword
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                ),
+              ),
+            ),
+            validator: (value) =>
+                _required(value) ??
+                (registering && value!.length < 8
+                    ? 'Use at least 8 characters.'
+                    : null),
+          ),
+          if (registering) ...[
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _confirmPassword,
+              enabled: !_busy,
+              obscureText: !_showPassword,
+              textInputAction: TextInputAction.done,
+              onFieldSubmitted: _busy ? null : (_) => _register(),
+              decoration: const InputDecoration(
+                labelText: 'Confirm password',
+                prefixIcon: Icon(Icons.lock_outline),
+              ),
+              validator: (value) =>
+                  _required(value) ??
+                  (value != _password.text ? 'Passwords must match.' : null),
+            ),
+          ],
+          const SizedBox(height: 20),
+          FilledButton(
+            onPressed: _busy ? null : (registering ? _register : _signIn),
+            child: Text(
+              _busy
+                  ? (registering ? 'Creating account?' : 'Signing in?')
+                  : (registering ? 'Create account' : 'Sign in'),
+            ),
+          ),
+          TextButton(
+            onPressed: _busy
+                ? null
+                : () => _openAccountPage(
+                    registering ? _AccountPage.login : _AccountPage.register,
+                  ),
+            child: Text(
+              registering
+                  ? 'Already have an account? Sign in'
+                  : 'Create an account',
+            ),
+          ),
+        ],
+      ),
+    ),
   );
 
   Widget _signedInView(BuildContext context) {
@@ -1883,4 +2052,25 @@ class _EditRequestDialogState extends State<EditRequestDialog> {
       ),
     ],
   );
+}
+
+class _AccountWave extends CustomClipper<Path> {
+  const _AccountWave();
+
+  @override
+  Path getClip(Size size) => Path()
+    ..lineTo(0, size.height - 22)
+    ..cubicTo(
+      size.width * .38,
+      size.height - 72,
+      size.width * .67,
+      size.height + 32,
+      size.width,
+      size.height - 20,
+    )
+    ..lineTo(size.width, 0)
+    ..close();
+
+  @override
+  bool shouldReclip(_AccountWave oldClipper) => false;
 }

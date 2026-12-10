@@ -11,12 +11,21 @@ import 'package:material_ui/material_ui.dart';
 http.Response _json(Object value, [int status = 200]) =>
     http.Response(jsonEncode(value), status);
 
+Future<void> _tapLabel(WidgetTester tester, String label) async {
+  final target = find.text(label);
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
 Future<void> _signIn(WidgetTester tester, String username) async {
+  if (find.text('Get started').evaluate().isNotEmpty) {
+    await _tapLabel(tester, 'Get started');
+  }
   await tester.enterText(find.byType(TextFormField).first, username);
   await tester.enterText(find.byType(TextFormField).at(1), 'test-password');
-  await tester.ensureVisible(find.text('Sign in'));
-  await tester.tap(find.text('Sign in'));
-  await tester.pumpAndSettle();
+  await _tapLabel(tester, 'Sign in');
 }
 
 void main() {
@@ -26,11 +35,65 @@ void main() {
     FlutterSecureStorage.setMockInitialValues({});
     await tester.pumpWidget(const FixoraApp());
     await tester.pumpAndSettle();
-    expect(find.text('Fixora'), findsOneWidget);
-    await tester.tap(find.text('Sign in'));
-    await tester.pumpAndSettle();
+    expect(find.text('Welcome to Fixora'), findsOneWidget);
+    expect(find.bySemanticsLabel('Fixora logo'), findsOneWidget);
+    await _tapLabel(tester, 'Get started');
+    expect(find.bySemanticsLabel('Fixora logo'), findsOneWidget);
+    await _tapLabel(tester, 'Sign in');
     expect(find.text('This field is required.'), findsNWidgets(2));
   });
+
+  testWidgets(
+    'a visitor registers then returns to sign-in with their username',
+    (tester) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      var registrations = 0;
+      final api = FixoraApi(
+        client: MockClient((request) async {
+          expect(request.url.path, endsWith('auth/register/'));
+          expect(request.method, 'POST');
+          expect(jsonDecode(request.body), {
+            'display_name': 'Campus Visitor',
+            'username': 'campus.visitor',
+            'password': 'test-password',
+          });
+          registrations++;
+          return _json({
+            'username': 'campus.visitor',
+            'role': 'requester',
+          }, 201);
+        }),
+      );
+      addTearDown(api.dispose);
+      await tester.pumpWidget(FixoraApp(api: api));
+      await tester.pumpAndSettle();
+      await _tapLabel(tester, 'Get started');
+      await _tapLabel(tester, 'Create an account');
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), 'Campus Visitor');
+      await tester.enterText(fields.at(1), 'campus.visitor');
+      await tester.enterText(fields.at(2), 'test-password');
+      await tester.enterText(fields.at(3), 'wrong-password');
+      await _tapLabel(tester, 'Create account');
+      expect(find.text('Passwords must match.'), findsOneWidget);
+      expect(registrations, 0);
+      await tester.enterText(fields.at(3), 'test-password');
+      await _tapLabel(tester, 'Create account');
+      expect(registrations, 1);
+      expect(
+        find.text('Your account is ready. Sign in to continue.'),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<TextFormField>(fields.first).controller!.text,
+        'campus.visitor',
+      );
+      expect(
+        tester.widget<TextFormField>(fields.at(1)).controller!.text,
+        isEmpty,
+      );
+    },
+  );
 
   testWidgets(
     'offline sign-out resets technician navigation before another account signs in',

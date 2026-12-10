@@ -416,6 +416,25 @@ class FixoraApi extends ChangeNotifier {
     return decoded;
   }
 
+  Future<String> register({
+    required String username,
+    required String displayName,
+    required String password,
+  }) async {
+    final result = _read(
+      await _credentialRequest('auth/register/', {
+        'username': username,
+        'display_name': displayName,
+        'password': password,
+      }),
+    );
+    final registeredUsername = result['username'];
+    if (registeredUsername is! String) {
+      throw const ApiError('Fixora could not confirm the new account.');
+    }
+    return registeredUsername;
+  }
+
   Future<void> signIn(String username, String password) async {
     final version = ++_sessionVersion;
     final result = _read(

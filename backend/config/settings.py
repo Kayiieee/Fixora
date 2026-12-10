@@ -98,6 +98,7 @@ REST_FRAMEWORK = {
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
     'DEFAULT_THROTTLE_RATES': {
         'mobile_login': '10/min',
+        'mobile_register': '5/min',
         'mobile_refresh': '60/min',
         'mobile_logout': '60/min',
     },

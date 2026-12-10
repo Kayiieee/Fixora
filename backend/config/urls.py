@@ -20,7 +20,7 @@ from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from rest_framework.routers import SimpleRouter
 
-from accounts.api import MobileLoginView, MobileLogoutView, MobileProfileView, MobileRefreshView
+from accounts.api import MobileLoginView, MobileLogoutView, MobileProfileView, MobileRefreshView, MobileRegisterView
 from accounts.technicians import TechnicianViewSet
 from accounts.views import AdministratorLoginView, administrator_profile, application_home
 from facilities.api import BuildingViewSet, CategoryViewSet, RoomViewSet
@@ -58,6 +58,7 @@ urlpatterns = [
     path('accounts/logout/', LogoutView.as_view(), name='administrator_logout'),
     path('accounts/profile/', administrator_profile, name='administrator_profile'),
     path('api/v1/auth/login/', MobileLoginView.as_view(), name='mobile_login'),
+    path('api/v1/auth/register/', MobileRegisterView.as_view(), name='mobile_register'),
     path('api/v1/auth/refresh/', MobileRefreshView.as_view(), name='mobile_refresh'),
     path('api/v1/auth/logout/', MobileLogoutView.as_view(), name='mobile_logout'),
     path('api/v1/me/', MobileProfileView.as_view(), name='mobile_profile'),

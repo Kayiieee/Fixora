@@ -51,6 +51,44 @@ class AuthenticationTests(TestCase):
         self.assertEqual(response.status_code, 401)
         self.assertEqual(response["WWW-Authenticate"], "Bearer")
 
+    def test_public_registration_creates_only_a_requester_and_can_sign_in(self):
+        response = self.api.post(
+            reverse("mobile_register"),
+            {
+                "username": "campus.visitor",
+                "display_name": "Campus Visitor",
+                "password": self.password,
+                "role": Role.ADMINISTRATOR,
+                "is_staff": True,
+                "is_superuser": True,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response["Cache-Control"], "no-store")
+        user = User.objects.get(username="campus.visitor")
+        self.assertEqual(user.display_name, "Campus Visitor")
+        self.assertEqual(user.role, Role.REQUESTER)
+        self.assertFalse(user.is_staff)
+        self.assertFalse(user.is_superuser)
+        self.assertTrue(user.check_password(self.password))
+        self.assertEqual(set(response.json()), {"id", "username", "display_name", "role"})
+        self.assertEqual(self.token_login(user)["profile"]["role"], Role.REQUESTER)
+
+    def test_registration_validates_credentials_and_is_throttled(self):
+        path = reverse("mobile_register")
+        payload = {"display_name": "Visitor", "password": self.password}
+        duplicate = self.api.post(path, {**payload, "username": self.admin.username}, format="json")
+        self.assertEqual(duplicate.status_code, 400)
+        self.assertIn("username", duplicate.json())
+        weak = self.api.post(path, {**payload, "username": "guest-user", "password": "123"}, format="json")
+        self.assertEqual(weak.status_code, 400)
+        self.assertIn("password", weak.json())
+        for _ in range(3):
+            self.assertEqual(self.api.post(path, {}, format="json").status_code, 400)
+        self.assertEqual(self.api.post(path, {}, format="json").status_code, 429)
+        self.assertFalse(User.objects.filter(username="guest-user").exists())
+
     def test_profile_ignores_protected_fields_and_requires_authentication(self):
         path = reverse("mobile_profile")
         self.assertEqual(self.api.get(path).status_code, 401)
