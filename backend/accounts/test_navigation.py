@@ -1,4 +1,3 @@
-from base64 import b64encode
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -72,32 +71,11 @@ class AdministratorNavigationTests(TestCase):
             self.assertEqual(self.client.get(url).status_code, 404)
             self.assertNotContains(self.client.get(login_url), "Download APK")
 
-    @override_settings(
-        DEBUG=False,
-        SHOW_REVIEWER_DEMO_ACCOUNTS=True,
-        REVIEWER_ACCESS={
-            "code": "reviewer-test-code",
-            "accounts": [{"username": "demo-administrator", "password": "private-fixture"}],
-        },
-    )
-    def test_reviewer_credentials_require_the_separate_access_code(self):
-        url = reverse("reviewer-demo-accounts")
-        login = self.client.get(reverse("administrator_login"))
-        self.assertContains(login, f'href="{url}"')
-        self.assertNotContains(login, "private-fixture")
-
-        denied = self.client.get(url)
-        self.assertEqual(denied.status_code, 401)
-        self.assertNotContains(denied, "private-fixture", status_code=401)
-        self.assertTrue(denied["WWW-Authenticate"].startswith("Basic "))
-        self.assertEqual(self.client.get(url, HTTP_AUTHORIZATION="Basic ?").status_code, 401)
-
-        token = b64encode(b"reviewer:reviewer-test-code").decode("ascii")
-        allowed = self.client.get(url, HTTP_AUTHORIZATION=f"Basic {token}")
-        self.assertContains(allowed, "demo-administrator")
-        self.assertContains(allowed, "private-fixture")
-        self.assertIn("no-store", allowed["Cache-Control"])
-        self.assertEqual(allowed["X-Robots-Tag"], "noindex, nofollow")
-
-        with self.settings(SHOW_REVIEWER_DEMO_ACCOUNTS=False):
-            self.assertEqual(self.client.get(url, HTTP_AUTHORIZATION=f"Basic {token}").status_code, 404)
+    @override_settings(DEBUG=False, SHOW_REVIEWER_DEMO_ACCOUNTS=True, DEMO_ADMIN_PASSWORD="private-fixture")
+    def test_reviewer_section_lists_roles_without_exposing_passwords(self):
+        response = self.client.get(reverse("administrator_login"))
+        for username in ("demo-administrator", "demo-requester", "demo-technician"):
+            self.assertContains(response, username)
+        self.assertContains(response, "Demo accounts for reviewers")
+        self.assertNotContains(response, "private-fixture")
+        self.assertNotContains(response, "data-password=")

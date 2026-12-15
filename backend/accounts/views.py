@@ -1,5 +1,3 @@
-from base64 import b64decode
-from binascii import Error as Base64Error
 from pathlib import Path
 
 from django.conf import settings
@@ -9,9 +7,8 @@ from django.contrib.auth.views import LoginView
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.validators import URLValidator
 from django.forms import ModelForm
-from django.http import FileResponse, Http404, HttpResponse
+from django.http import FileResponse, Http404
 from django.shortcuts import redirect, render
-from django.utils.crypto import constant_time_compare
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_safe
 
@@ -41,40 +38,10 @@ class AdministratorLoginView(LoginView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["demo_account"] = demo_administrator_credentials()
-        context["show_reviewer_demo_accounts"] = _reviewer_access_enabled()
+        context["show_reviewer_demo_accounts"] = settings.SHOW_REVIEWER_DEMO_ACCOUNTS
         apk = _android_apk_path()
         context["android_apk_available"] = bool(_android_apk_url() or (apk is not None and apk.is_file()))
         return context
-
-
-def _reviewer_access_enabled():
-    return settings.SHOW_REVIEWER_DEMO_ACCOUNTS and bool(
-        settings.REVIEWER_ACCESS.get("code") and settings.REVIEWER_ACCESS.get("accounts")
-    )
-
-
-@never_cache
-@require_safe
-def reviewer_demo_accounts(request):
-    if not _reviewer_access_enabled():
-        raise Http404
-    scheme, _, value = request.headers.get("Authorization", "").partition(" ")
-    username, password = "", ""
-    if scheme.lower() == "basic":
-        try:
-            username, _, password = b64decode(value, validate=True).decode("utf-8").partition(":")
-        except (Base64Error, UnicodeDecodeError):
-            pass
-    if username != "reviewer" or not constant_time_compare(password, settings.REVIEWER_ACCESS["code"]):
-        return HttpResponse(
-            status=401,
-            headers={"WWW-Authenticate": 'Basic realm="Fixora reviewer access", charset="UTF-8"'},
-        )
-    response = render(request, "accounts/reviewer_demo_accounts.html", {
-        "accounts": settings.REVIEWER_ACCESS["accounts"],
-    })
-    response["X-Robots-Tag"] = "noindex, nofollow"
-    return response
 
 
 def _android_apk_url():
