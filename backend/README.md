@@ -45,6 +45,8 @@ On another machine, create an empty PostgreSQL database and a role that owns it.
 
 Use your locally chosen superuser credentials at `http://127.0.0.1:8000/admin/`. The optional seed command requires `DJANGO_DEBUG=True` and safely repeats without duplicating the three password-disabled demo users or facility references.
 
+Run `manage.py seed_demo_requests` in development to add 20 fictional campus maintenance cases across all six request statuses. It creates the standard demo users and facility references as needed and includes clearly labeled synthetic evidence. Rerunning the command skips existing seed cases and preserves edits.
+
 The administrator website sign-in is at `http://127.0.0.1:8000/accounts/login/`. A maintenance administrator can sign in there and edit their display name. The Django administration site uses Django staff privileges. For mobile sign-in, refresh, logout and profile requests, see the [API contract](docs/API_SPECIFICATION.md).
 
 To enable **Use demo account** on the development sign-in page, run `manage.py seed_demo_data`, set `FIXORA_DEMO_ADMIN_PASSWORD` in `.env` to a password dedicated to the demo, and restart Django. Anyone who can open that sign-in page can use the demo administrator while `DJANGO_DEBUG=True`.
