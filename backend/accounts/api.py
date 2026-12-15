@@ -1,4 +1,8 @@
 from django.contrib.auth import authenticate
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import IntegrityError, transaction
+from drf_spectacular.utils import extend_schema
 from rest_framework import generics, serializers, status
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.permissions import AllowAny
@@ -7,7 +11,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
-from .models import User
+from .models import Role, User
 from .tokens import (
     MobileTokenAuthentication,
     create_mobile_session,
@@ -38,6 +42,35 @@ class ProfileSerializer(serializers.ModelSerializer):
         return instance
 
 
+class RegistrationSerializer(serializers.ModelSerializer):
+    display_name = serializers.CharField(max_length=150)
+    password = serializers.CharField(max_length=256, trim_whitespace=False, write_only=True)
+
+    class Meta:
+        model = User
+        fields = ("username", "display_name", "password")
+
+    def validate_username(self, username):
+        return User.normalize_username(username)
+
+    def validate(self, attrs):
+        user = User(username=attrs["username"], display_name=attrs["display_name"])
+        try:
+            validate_password(attrs["password"], user=user)
+        except DjangoValidationError as error:
+            raise serializers.ValidationError({"password": error.messages}) from error
+        return attrs
+
+    def create(self, validated_data):
+        try:
+            with transaction.atomic():
+                return User.objects.create_user(role=Role.REQUESTER, **validated_data)
+        except IntegrityError as error:
+            if User.objects.filter(username=validated_data["username"]).exists():
+                raise serializers.ValidationError({"username": "This username is already in use."}) from error
+            raise
+
+
 class CredentialView(APIView):
     authentication_classes = ()
     permission_classes = (AllowAny,)
@@ -59,6 +92,21 @@ class MobileLoginView(CredentialView):
             raise AuthenticationFailed("Invalid username or password.")
         tokens = create_mobile_session(user)
         return Response({**tokens, "profile": ProfileSerializer(user).data}, headers={"Cache-Control": "no-store"})
+
+
+class MobileRegisterView(CredentialView):
+    throttle_scope = "mobile_register"
+
+    @extend_schema(request=RegistrationSerializer, responses={201: ProfileSerializer}, auth=[])
+    def post(self, request):
+        registration = RegistrationSerializer(data=request.data)
+        registration.is_valid(raise_exception=True)
+        user = registration.save()
+        return Response(
+            ProfileSerializer(user).data,
+            status=status.HTTP_201_CREATED,
+            headers={"Cache-Control": "no-store"},
+        )
 
 
 class MobileRefreshView(CredentialView):

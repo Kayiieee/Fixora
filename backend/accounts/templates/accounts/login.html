@@ -1,10 +1,19 @@
 {% extends "maintenance/base.html" %}
+{% load static %}
 {% block title %}Administrator sign-in{% endblock %}
 {% block layout %}
 <main class="grid min-h-screen lg:grid-cols-[2fr_3fr]">
-    <div class="flex flex-col justify-between gap-10 bg-linear-to-br from-slate-950 via-slate-900 to-teal-900 p-6 text-white sm:p-12">
+    <div class="flex flex-col gap-10 bg-linear-to-br from-slate-950 via-slate-900 to-teal-900 p-6 text-white sm:p-12">
         {% include "maintenance/brand.html" %}
-        <p class="hidden max-w-sm text-4xl font-semibold tracking-tight lg:block">Campus maintenance operations</p>
+        <figure class="my-auto hidden w-full max-w-xl self-center lg:block">
+            <img class="w-full rounded-2xl"
+                src="{% static 'accounts/campus-maintenance.webp' %}"
+                width="1152" height="768" loading="lazy"
+                alt="A campus visitor reports a maintenance issue by phone while a technician repairs a pipe.">
+            <figcaption class="mt-6 text-3xl font-semibold tracking-tight">
+                Campus maintenance, from report to repair
+            </figcaption>
+        </figure>
     </div>
     <div class="grid place-items-center px-4 py-10">
         <div class="panel w-full max-w-md p-6 sm:p-9">
@@ -13,8 +22,22 @@
                 {% csrf_token %}
                 {{ form.as_p }}
                 <input type="hidden" name="next" value="{{ next }}">
+                {% if demo_account %}
+                <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                    <p class="mb-3 text-sm text-slate-600">Demo account · {{ demo_account.username }}</p>
+                    <button class="button-secondary w-full" type="button" id="fill-demo-account"
+                        data-username="{{ demo_account.username }}" data-password="{{ demo_account.password }}">Use demo account</button>
+                    <span class="sr-only" id="demo-account-status" role="status"></span>
+                </div>
+                <script src="{% static 'accounts/demo-login.js' %}" defer></script>
+                {% endif %}
                 <button class="button w-full" type="submit">Sign in</button>
             </form>
+            {% if android_apk_available %}
+            <div class="mt-6 border-t border-slate-200 pt-4">
+                <a class="button-secondary w-full" href="{% url 'android-apk-download' %}">Download APK</a>
+            </div>
+            {% endif %}
         </div>
     </div>
 </main>

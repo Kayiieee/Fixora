@@ -80,7 +80,7 @@
                 {% for assignment in workload_page %}
                 {% with item=assignment.request %}
                 <tr>
-                    <td><a class="text-link" href="{% url 'operations-request-detail' item.pk %}">{{ item.reference }}</a></td>
+                    <td><a class="text-link wrap-anywhere" href="{% url 'operations-request-detail' item.pk %}">{{ item.title }}</a></td>
                     <td>{{ item.room.building.code }}/{{ item.room.code }}</td>
                     <td>{{ item.category.name }}</td>
                     <td>{% include "maintenance/status_badge.html" with status=item.status label=item.get_status_display only %}</td>
@@ -117,7 +117,7 @@
                     <td class="whitespace-nowrap">{{ event.created_at|date:"Y-m-d H:i" }}</td>
                     <td>{{ event.action }}</td>
                     <td>{{ event.actor.username }}</td>
-                    <td>{% if event.request_id %}<a class="text-link" href="{% url 'operations-request-detail' event.request_id %}">{{ event.request.reference }}</a>{% else %}&mdash;{% endif %}</td>
+                    <td>{% if event.request_id %}<a class="text-link wrap-anywhere" href="{% url 'operations-request-detail' event.request_id %}">{{ event.request.title }}</a>{% else %}&mdash;{% endif %}</td>
                 </tr>
                 {% empty %}
                 <tr><td colspan="4" class="text-slate-600">No audit events.</td></tr>

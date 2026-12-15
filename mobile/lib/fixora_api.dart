@@ -1,11 +1,23 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:path_provider/path_provider.dart';
+
+typedef RequestDraft = ({
+  int? building,
+  int? room,
+  int? category,
+  String description,
+  XFile? photo,
+});
+
+typedef ResultPage<T> = ({List<T> items, int? total, int? nextPage});
 
 class ApiError implements Exception {
   const ApiError(this.message, [this.status]);
@@ -30,6 +42,7 @@ class RequestSummary {
     required this.reference,
     required this.status,
     required this.description,
+    this.serverTitle,
     required this.priority,
     required this.roomName,
     required this.categoryName,
@@ -40,6 +53,7 @@ class RequestSummary {
     reference: json['reference'] as String,
     status: json['status'] as String,
     description: json['description'] as String,
+    serverTitle: json['title'] as String?,
     priority: json['priority'] as String? ?? 'normal',
     roomName: json['room_name'] as String? ?? 'Room unavailable',
     categoryName: json['category_name'] as String? ?? 'Category unavailable',
@@ -49,10 +63,22 @@ class RequestSummary {
   final String reference;
   final String status;
   final String description;
+  final String? serverTitle;
   final String priority;
   final String roomName;
   final String categoryName;
   final bool acknowledged;
+
+  String get title {
+    final supplied = serverTitle;
+    if (supplied != null && supplied.trim().isNotEmpty) return supplied;
+    final summary = description.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (summary.isEmpty) return 'Maintenance request';
+    final characters = summary.runes;
+    return characters.length <= 72
+        ? summary
+        : '${String.fromCharCodes(characters.take(71)).trimRight()}…';
+  }
 }
 
 class NotificationItem {
@@ -60,6 +86,7 @@ class NotificationItem {
     required this.id,
     required this.kind,
     required this.reference,
+    this.requestTitle = 'Maintenance request',
     required this.read,
   });
   factory NotificationItem.fromJson(Map<String, dynamic> json) =>
@@ -67,11 +94,13 @@ class NotificationItem {
         id: json['id'] as int,
         kind: json['kind'] as String,
         reference: json['reference'] as String,
+        requestTitle: json['request_title'] as String? ?? 'Maintenance request',
         read: json['read_at'] != null,
       );
   final int id;
   final String kind;
   final String reference;
+  final String requestTitle;
   final bool read;
 }
 
@@ -130,6 +159,7 @@ class FixoraApi extends ChangeNotifier {
     http.Client? client,
     this._storage = const FlutterSecureStorage(),
     this._timeout = const Duration(seconds: 20),
+    this._draftDirectory = getApplicationSupportDirectory,
   }) : _client = client ?? http.Client();
 
   static const _baseUrl = String.fromEnvironment(
@@ -142,6 +172,7 @@ class FixoraApi extends ChangeNotifier {
   final http.Client _client;
   final FlutterSecureStorage _storage;
   final Duration _timeout;
+  final Future<Directory> Function() _draftDirectory;
   _Session? _session;
   int _sessionVersion = 0;
   int? _legacyAccountId;
@@ -402,6 +433,25 @@ class FixoraApi extends ChangeNotifier {
     return decoded;
   }
 
+  Future<String> register({
+    required String username,
+    required String displayName,
+    required String password,
+  }) async {
+    final result = _read(
+      await _credentialRequest('auth/register/', {
+        'username': username,
+        'display_name': displayName,
+        'password': password,
+      }),
+    );
+    final registeredUsername = result['username'];
+    if (registeredUsername is! String) {
+      throw const ApiError('Fixora could not confirm the new account.');
+    }
+    return registeredUsername;
+  }
+
   Future<void> signIn(String username, String password) async {
     final version = ++_sessionVersion;
     final result = _read(
@@ -466,13 +516,133 @@ class FixoraApi extends ChangeNotifier {
     }
   }
 
-  Future<String> _pendingStorageKey() async {
+  Future<int> _accountId() async {
     final version = _sessionVersion;
     final id =
         _session?.userId ?? _legacyAccountId ?? (await profile())['id'] as int;
     if (version != _sessionVersion) throw const SessionExpired();
     _legacyAccountId = id;
-    return 'fixora.pending_submission.$id';
+    return id;
+  }
+
+  Future<String> _pendingStorageKey() async =>
+      'fixora.pending_submission.${await _accountId()}';
+
+  static const _photoTargetKey = 'fixora.photo_picker_target';
+
+  Future<void> rememberPhotoTarget(int? task) async {
+    final version = _sessionVersion;
+    final account = await _accountId();
+    await _queueStorage(() async {
+      if (version != _sessionVersion) throw const SessionExpired();
+      await _storage.write(
+        key: _photoTargetKey,
+        value: jsonEncode({'account': account, 'task': task}),
+      );
+    });
+    if (version != _sessionVersion) throw const SessionExpired();
+  }
+
+  Future<({int? task})?> takePhotoTarget() async {
+    final version = _sessionVersion;
+    final account = await _accountId();
+    ({int? task})? target;
+    await _queueStorage(() async {
+      if (version != _sessionVersion) throw const SessionExpired();
+      final stored = await _storage.read(key: _photoTargetKey);
+      if (stored == null) return;
+      final data = jsonDecode(stored) as Map<String, dynamic>;
+      if (data['account'] != account) return;
+      target = (task: data['task'] as int?);
+      await _storage.delete(key: _photoTargetKey);
+    });
+    if (version != _sessionVersion) throw const SessionExpired();
+    return target;
+  }
+
+  Future<File> _draftPhoto(int account, String photoId) async {
+    final folder = await _draftDirectory();
+    await folder.create(recursive: true);
+    return File(
+      '${folder.path}${Platform.pathSeparator}fixora-draft-$account-$photoId',
+    );
+  }
+
+  String _draftKey(int account, bool submission) => submission
+      ? 'fixora.submission_payload.$account'
+      : 'fixora.draft.$account';
+
+  Future<RequestDraft?> loadDraft({bool submission = false}) async {
+    final version = _sessionVersion;
+    final account = await _accountId();
+    final raw = await _storage.read(key: _draftKey(account, submission));
+    if (raw == null) return null;
+    final data = jsonDecode(raw) as Map<String, dynamic>;
+    final photoId = data['photoId'] as String?;
+    final photo = photoId == null ? null : await _draftPhoto(account, photoId);
+    final hasPhoto = photo != null && await photo.exists();
+    if (version != _sessionVersion) throw const SessionExpired();
+    return (
+      building: data['building'] as int?,
+      room: data['room'] as int?,
+      category: data['category'] as int?,
+      description: data['description'] as String,
+      photo: hasPhoto ? XFile(photo.path) : null,
+    );
+  }
+
+  Future<void> saveDraft(RequestDraft? draft, {bool submission = false}) async {
+    final version = _sessionVersion;
+    final account = await _accountId();
+    final key = _draftKey(account, submission);
+    await _queueStorage(() async {
+      if (version != _sessionVersion) throw const SessionExpired();
+      final previous = await _storage.read(key: key);
+      final oldPhotoId = previous == null
+          ? null
+          : (jsonDecode(previous) as Map<String, dynamic>)['photoId']
+                as String?;
+      if (draft == null) {
+        if (previous != null) await _storage.delete(key: key);
+      } else {
+        final image = draft.photo;
+        final extension = image == null
+            ? ''
+            : RegExp(r'\.[a-zA-Z0-9]{1,8}$').stringMatch(image.name) ?? '';
+        final photoId = image == null ? null : '${newOperationKey()}$extension';
+        final photo = photoId == null
+            ? null
+            : await _draftPhoto(account, photoId);
+        try {
+          if (photo != null) await image!.saveTo(photo.path);
+          await _storage.write(
+            key: key,
+            value: jsonEncode({
+              'building': draft.building,
+              'room': draft.room,
+              'category': draft.category,
+              'description': draft.description,
+              'photoId': photoId,
+            }),
+          );
+        } on Exception {
+          if (photo != null) await _deleteDraftPhoto(photo);
+          rethrow;
+        }
+      }
+      if (oldPhotoId != null) {
+        await _deleteDraftPhoto(await _draftPhoto(account, oldPhotoId));
+      }
+    });
+    if (version != _sessionVersion) throw const SessionExpired();
+  }
+
+  Future<void> _deleteDraftPhoto(File photo) async {
+    try {
+      if (await photo.exists()) await photo.delete();
+    } on FileSystemException {
+      // The active draft no longer references this file.
+    }
   }
 
   Future<String?> pendingSubmission() async {
@@ -542,7 +712,13 @@ class FixoraApi extends ChangeNotifier {
             'category': '$category',
             'description': description,
           })
-          ..files.add(await http.MultipartFile.fromPath('photo', photo.path));
+          ..files.add(
+            await http.MultipartFile.fromPath(
+              'photo',
+              photo.path,
+              filename: photo.name,
+            ),
+          );
         return _send(request, token, version);
       });
       if (response.statusCode >= 500) throw const SubmissionUnconfirmed();
@@ -562,11 +738,27 @@ class FixoraApi extends ChangeNotifier {
     }
   }
 
-  Future<List<RequestSummary>> requests() async {
-    final result = _read(await _request('GET', 'requests/'));
-    return (result['results'] as List)
-        .map((item) => RequestSummary.fromJson(item as Map<String, dynamic>))
-        .toList();
+  Future<ResultPage<RequestSummary>> requests({int page = 1}) =>
+      _listPage('requests/', page, RequestSummary.fromJson);
+
+  Future<ResultPage<T>> _listPage<T>(
+    String path,
+    int page,
+    T Function(Map<String, dynamic>) parse,
+  ) async {
+    final result = _read(await _request('GET', path, query: {'page': '$page'}));
+    final next = result['next'] as String?;
+    final nextPage = next == null
+        ? null
+        : int.tryParse(Uri.tryParse(next)?.queryParameters['page'] ?? '');
+    return (
+      items: (result['results'] as List)
+          .cast<Map<String, dynamic>>()
+          .map(parse)
+          .toList(),
+      total: result['count'] as int?,
+      nextPage: nextPage != null && nextPage > page ? nextPage : null,
+    );
   }
 
   Future<RequestSummary> request(int id) async =>
@@ -590,10 +782,14 @@ class FixoraApi extends ChangeNotifier {
           .map((item) => AttachmentItem.fromJson(item as Map<String, dynamic>))
           .toList();
 
-  Future<Uint8List> attachmentContent(int requestId, int attachmentId) async {
+  Future<Uint8List> attachmentContent(
+    int requestId,
+    int attachmentId, {
+    bool preview = false,
+  }) async {
     final response = await _request(
       'GET',
-      'requests/$requestId/attachments/$attachmentId/content/',
+      'requests/$requestId/attachments/$attachmentId/${preview ? 'preview' : 'content'}/',
     );
     if (response.statusCode >= 400) _read(response);
     return response.bodyBytes;
@@ -603,9 +799,9 @@ class FixoraApi extends ChangeNotifier {
     _read(await _request('POST', 'requests/$id/acknowledge/'));
   }
 
-  Future<void> startRequest(int id) async {
-    _read(await _request('POST', 'requests/$id/start/'));
-  }
+  Future<RequestSummary> startRequest(int id) async => RequestSummary.fromJson(
+    _read(await _request('POST', 'requests/$id/start/')),
+  );
 
   Future<void> addProgress(int id, String note, String operationKey) async {
     _read(
@@ -617,33 +813,36 @@ class FixoraApi extends ChangeNotifier {
     );
   }
 
-  Future<void> completeRequest(int id, String note, XFile photo) async {
+  Future<RequestSummary> completeRequest(
+    int id,
+    String note,
+    XFile photo,
+  ) async {
     if (await photo.length() > 5 * 1024 * 1024) {
       throw const ApiError('Choose a photo no larger than 5 MB.', 400);
     }
-    _read(
-      await _authenticated((token, version) async {
-        final request =
-            http.MultipartRequest('POST', _url('requests/$id/complete/'))
-              ..fields['note'] = note
-              ..files.add(
-                await http.MultipartFile.fromPath('photo', photo.path),
-              );
-        return _send(request, token, version);
-      }),
+    return RequestSummary.fromJson(
+      _read(
+        await _authenticated((token, version) async {
+          final request =
+              http.MultipartRequest('POST', _url('requests/$id/complete/'))
+                ..fields['note'] = note
+                ..files.add(
+                  await http.MultipartFile.fromPath('photo', photo.path),
+                );
+          return _send(request, token, version);
+        }),
+      ),
     );
   }
 
-  Future<List<NotificationItem>> notifications() async {
-    final result = _read(await _request('GET', 'notifications/'));
-    return (result['results'] as List)
-        .map((item) => NotificationItem.fromJson(item as Map<String, dynamic>))
-        .toList();
-  }
+  Future<ResultPage<NotificationItem>> notifications({int page = 1}) =>
+      _listPage('notifications/', page, NotificationItem.fromJson);
 
-  Future<void> markNotificationRead(int id) async {
-    _read(await _request('POST', 'notifications/$id/read/'));
-  }
+  Future<NotificationItem> markNotificationRead(int id) async =>
+      NotificationItem.fromJson(
+        _read(await _request('POST', 'notifications/$id/read/')),
+      );
 
   Future<Map<String, dynamic>> profile() async =>
       _read(await _request('GET', 'me/'));

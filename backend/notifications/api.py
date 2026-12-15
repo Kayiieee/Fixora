@@ -11,10 +11,11 @@ from .models import Notification
 
 class NotificationSerializer(serializers.ModelSerializer):
     reference = serializers.UUIDField(source="request.reference", read_only=True)
+    request_title = serializers.CharField(source="request.title", read_only=True)
 
     class Meta:
         model = Notification
-        fields = ("id", "kind", "reference", "created_at", "read_at")
+        fields = ("id", "kind", "reference", "request_title", "created_at", "read_at")
         read_only_fields = fields
 
 

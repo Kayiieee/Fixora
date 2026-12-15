@@ -92,6 +92,7 @@ class RequestSubmissionTests(TestCase):
         self.assertEqual(response.status_code, 201, response.data)
         request = ServiceRequest.objects.get(pk=response.data["id"])
         self.assertEqual(str(request.reference), response.data["reference"])
+        self.assertEqual(response.data["title"], request.title)
         self.assertEqual(request.requester, self.owner)
         self.assertEqual(request.status, Status.SUBMITTED)
         self.assertEqual(request.priority, "normal")

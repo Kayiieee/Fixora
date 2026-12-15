@@ -78,6 +78,12 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'config.wsgi.application'
 AUTH_USER_MODEL = 'accounts.User'
+AUTHENTICATION_BACKENDS = [
+    'django.contrib.auth.backends.ModelBackend',
+    'accounts.demo.DemoAdministratorBackend',
+]
+DEMO_ADMIN_PASSWORD = env('FIXORA_DEMO_ADMIN_PASSWORD', default='')
+ANDROID_APK_PATH = env('FIXORA_ANDROID_APK_PATH', default='')
 LOGIN_URL = 'administrator_login'
 LOGIN_REDIRECT_URL = 'operations-dashboard'
 LOGOUT_REDIRECT_URL = 'administrator_login'
@@ -98,6 +104,7 @@ REST_FRAMEWORK = {
     'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
     'DEFAULT_THROTTLE_RATES': {
         'mobile_login': '10/min',
+        'mobile_register': '5/min',
         'mobile_refresh': '60/min',
         'mobile_logout': '60/min',
     },

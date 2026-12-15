@@ -1,5 +1,7 @@
 from datetime import timedelta
 from io import StringIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from django.core.exceptions import ValidationError
 from django.contrib.auth.models import AnonymousUser
@@ -193,3 +195,27 @@ class DatabaseFoundationTests(TestCase):
         self.assertTrue(all(not user.has_usable_password() and not user.is_staff for user in users))
         self.assertEqual(Room.objects.filter(building__code="DEMO").count(), 2)
         self.assertEqual(Category.objects.filter(code__startswith="DEMO-").count(), 2)
+
+    @override_settings(DEBUG=True)
+    def test_demo_requests_cover_the_workflow_and_preserve_existing_edits(self):
+        with TemporaryDirectory() as media_root, self.settings(PRIVATE_MEDIA_ROOT=Path(media_root)):
+            call_command("seed_demo_requests", stdout=StringIO())
+            requests = ServiceRequest.objects.filter(requester__username="demo-requester")
+            self.assertEqual(requests.count(), 20)
+            self.assertEqual(set(requests.values_list("status", flat=True)), set(Status.values))
+            self.assertEqual(Attachment.objects.filter(
+                request__in=requests, purpose=AttachmentPurpose.SUBMISSION,
+            ).count(), 20)
+            finished = requests.filter(status__in=[Status.COMPLETED, Status.CLOSED])
+            self.assertEqual(Attachment.objects.filter(
+                request__in=finished, purpose=AttachmentPurpose.AFTER,
+            ).count(), finished.count())
+            self.assertFalse(requests.filter(status=Status.CLOSED, acknowledged_at__isnull=True).exists())
+            item = requests.filter(status=Status.SUBMITTED).first()
+            item.description = "Updated for the demo"
+            item.save(update_fields=["description"])
+            call_command("seed_demo_requests", stdout=StringIO())
+            self.assertEqual(requests.count(), 20)
+            item.refresh_from_db()
+            self.assertEqual(item.description, "Updated for the demo")
+            self.assertEqual(len(list(Path(media_root).rglob("*.jpg"))), 20 + finished.count())

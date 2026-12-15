@@ -7,6 +7,7 @@ Base path is `/api/v1/`. Endpoints use DRF. Roles are R requester, A maintenance
 | Method and path relative to base | Role | Inputs or result |
 | --- | --- | --- |
 | POST auth/login/ | Public | Credentials → access and refresh credentials, role/profile |
+| POST auth/register/ | Public | Username, display name, and password → requester profile (201). Sign in separately. |
 | POST auth/refresh/, auth/logout/ | Credential holder | Refresh token → rotated credentials or 204 on logout |
 | GET, PATCH me/ | R/A/T | Own profile and allowlisted profile fields |
 | GET, POST buildings/, categories/, buildings/{id}/rooms/ | GET R/A/T, POST A | Browse scoped reference data or create |
@@ -25,6 +26,7 @@ Base path is `/api/v1/`. Endpoints use DRF. Roles are R requester, A maintenance
 | GET requests/{id}/history/ | R/A/T | Scoped timestamped timeline |
 | GET, POST requests/{id}/attachments/ | GET R/A/T, POST T within approved stage | Metadata listing or multipart work evidence |
 | GET requests/{id}/attachments/{file_id}/content/ | R/A/T | Protected binary response |
+| GET requests/{id}/attachments/{file_id}/preview/ | R/A/T | Protected JPEG preview up to 480 × 360 |
 | GET notifications/ | R/A/T | Own inbox with optional read-state filter |
 | POST notifications/{id}/read/ | R/A/T | Mark own item read idempotently |
 | GET reports/pending/, completed/, workload/, turnaround/ | A | Actual records and aggregates, date and relevant dimensions |

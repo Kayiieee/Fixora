@@ -70,8 +70,7 @@
                 {% for item in page %}
                 <tr>
                     <td>
-                        <a class="text-link" href="{% url 'operations-request-detail' item.pk %}{% querystring filters page=page.number %}">{{ item.reference }}</a>
-                        <p class="mt-1 text-xs text-slate-600">{{ item.description|truncatechars:42 }}</p>
+                        <a class="text-link wrap-anywhere" href="{% url 'operations-request-detail' item.pk %}{% querystring filters page=page.number %}">{{ item.title }}</a>
                     </td>
                     <td>{{ item.room.building.code }}/{{ item.room.code }}</td>
                     <td>{{ item.requester.username }}</td>

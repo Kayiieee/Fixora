@@ -11,26 +11,143 @@ import 'package:material_ui/material_ui.dart';
 http.Response _json(Object value, [int status = 200]) =>
     http.Response(jsonEncode(value), status);
 
-Future<void> _signIn(WidgetTester tester, String username) async {
-  await tester.enterText(find.byType(TextFormField).first, username);
-  await tester.enterText(find.byType(TextFormField).at(1), 'test-password');
-  await tester.ensureVisible(find.text('Sign in'));
-  await tester.tap(find.text('Sign in'));
+Future<void> _tapLabel(WidgetTester tester, String label) async {
+  final target = find.text(label);
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+  await tester.tap(target);
   await tester.pumpAndSettle();
 }
 
+Future<void> _signIn(WidgetTester tester, String username) async {
+  if (find.text('Get started').evaluate().isNotEmpty) {
+    await _tapLabel(tester, 'Get started');
+  }
+  await tester.enterText(find.byType(TextFormField).first, username);
+  await tester.enterText(find.byType(TextFormField).at(1), 'test-password');
+  await _tapLabel(tester, 'Sign in');
+}
+
 void main() {
+  for (final role in ['requester', 'technician']) {
+    testWidgets('$role notification inbox has one pagination control', (
+      tester,
+    ) async {
+      FlutterSecureStorage.setMockInitialValues({
+        'fixora.session': jsonEncode({
+          'access': 'existing',
+          'refresh': 'refresh',
+          'role': role,
+          'userId': 8,
+        }),
+      });
+      final api = FixoraApi(
+        client: MockClient((request) async {
+          if (!request.url.path.endsWith('notifications/')) {
+            return _json({'results': []});
+          }
+          final next = request.url.queryParameters['page'] == '2';
+          return _json({
+            'count': 2,
+            'next': next ? null : '?page=2',
+            'results': [
+              {
+                'id': next ? 2 : 1,
+                'kind': 'status',
+                'reference': next ? 'second-notice' : 'first-notice',
+                'request_title': next ? 'Broken light' : 'Leaking tap',
+              },
+            ],
+          });
+        }),
+      );
+      addTearDown(api.dispose);
+      await tester.pumpWidget(FixoraApp(api: api));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text(
+            role == 'requester' ? 'Updates' : 'Notifications',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final button = find.text('Load more notifications');
+      expect(button, findsOneWidget);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.text('Leaking tap'), findsOneWidget);
+      expect(find.text('Broken light'), findsOneWidget);
+      expect(button, findsNothing);
+    });
+  }
+
   testWidgets('Requester can open the sign-in form and sees required fields', (
     tester,
   ) async {
     FlutterSecureStorage.setMockInitialValues({});
     await tester.pumpWidget(const FixoraApp());
     await tester.pumpAndSettle();
-    expect(find.text('Fixora'), findsOneWidget);
-    await tester.tap(find.text('Sign in'));
-    await tester.pumpAndSettle();
+    expect(find.text('Welcome to Fixora'), findsOneWidget);
+    expect(find.bySemanticsLabel('Fixora logo'), findsOneWidget);
+    await _tapLabel(tester, 'Get started');
+    expect(find.bySemanticsLabel('Fixora logo'), findsOneWidget);
+    await _tapLabel(tester, 'Sign in');
     expect(find.text('This field is required.'), findsNWidgets(2));
   });
+
+  testWidgets(
+    'a visitor registers then returns to sign-in with their username',
+    (tester) async {
+      FlutterSecureStorage.setMockInitialValues({});
+      var registrations = 0;
+      final api = FixoraApi(
+        client: MockClient((request) async {
+          expect(request.url.path, endsWith('auth/register/'));
+          expect(request.method, 'POST');
+          expect(jsonDecode(request.body), {
+            'display_name': 'Campus Visitor',
+            'username': 'campus.visitor',
+            'password': 'test-password',
+          });
+          registrations++;
+          return _json({
+            'username': 'campus.visitor',
+            'role': 'requester',
+          }, 201);
+        }),
+      );
+      addTearDown(api.dispose);
+      await tester.pumpWidget(FixoraApp(api: api));
+      await tester.pumpAndSettle();
+      await _tapLabel(tester, 'Get started');
+      await _tapLabel(tester, 'Create an account');
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), 'Campus Visitor');
+      await tester.enterText(fields.at(1), 'campus.visitor');
+      await tester.enterText(fields.at(2), 'test-password');
+      await tester.enterText(fields.at(3), 'wrong-password');
+      await _tapLabel(tester, 'Create account');
+      expect(find.text('Passwords must match.'), findsOneWidget);
+      expect(registrations, 0);
+      await tester.enterText(fields.at(3), 'test-password');
+      await _tapLabel(tester, 'Create account');
+      expect(registrations, 1);
+      expect(
+        find.text('Your account is ready. Sign in to continue.'),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<TextFormField>(fields.first).controller!.text,
+        'campus.visitor',
+      );
+      expect(
+        tester.widget<TextFormField>(fields.at(1)).controller!.text,
+        isEmpty,
+      );
+    },
+  );
 
   testWidgets(
     'offline sign-out resets technician navigation before another account signs in',
@@ -74,7 +191,14 @@ void main() {
       await _signIn(tester, 'technician');
       await tester.tap(find.text('Tasks'));
       await tester.pumpAndSettle();
-      expect(find.text('old-account-only'), findsOneWidget);
+      expect(find.text('Private test request'), findsOneWidget);
+      await tester.tap(find.text('Private test request'));
+      await tester.pumpAndSettle();
+      expect(find.text('Start work'), findsOneWidget);
+      expect(find.text('Technician tasks'), findsNothing);
+      await tester.tap(find.text('Assigned tasks'));
+      await tester.pumpAndSettle();
+      expect(find.text('Private test request'), findsOneWidget);
       await tester.tap(find.text('Profile'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Sign out'));
@@ -90,9 +214,18 @@ void main() {
 
       await _signIn(tester, 'requester');
       expect(find.text('New maintenance request'), findsOneWidget);
+      await tester.drag(find.byType(ListView), const Offset(0, -400));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add a photo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Take a photo'), findsOneWidget);
+      expect(find.text('Choose from gallery'), findsOneWidget);
+      await tester.tapAt(const Offset(20, 20));
+      await tester.pumpAndSettle();
+      expect(find.text('Add a photo'), findsOneWidget);
       await tester.tap(find.text('My requests'));
       await tester.pumpAndSettle();
-      expect(find.text('old-account-only'), findsNothing);
+      expect(find.text('Private test request'), findsNothing);
       expect(find.text('No requests yet'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
@@ -164,14 +297,20 @@ void main() {
           }
           if (request.url.path.endsWith('requests/')) {
             requestLoads++;
+            final isNext = request.url.queryParameters['page'] == '2';
             return _json({
+              'count': 2,
+              'next': isNext
+                  ? null
+                  : 'http://server.invalid/api/v1/requests/?page=2',
               'results': [
                 {
-                  'id': 10,
-                  'reference': 'available-request',
+                  'id': isNext ? 11 : 10,
+                  'reference': isNext ? 'next-request' : 'available-request',
                   'status': 'submitted',
-                  'description':
-                      'Fixture to display even when notifications fail',
+                  'description': isNext
+                      ? 'Damaged ceiling tile'
+                      : 'Loose door hinge',
                 },
               ],
             });
@@ -184,7 +323,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('My requests'));
       await tester.pumpAndSettle();
-      expect(find.text('available-request'), findsOneWidget);
+      expect(find.text('Loose door hinge'), findsOneWidget);
+      await tester.tap(find.text('Load more requests'));
+      await tester.pumpAndSettle();
+      expect(find.text('Loose door hinge'), findsOneWidget);
+      expect(find.text('Damaged ceiling tile'), findsOneWidget);
+      expect(find.text('Load more requests'), findsNothing);
       expect(find.text('Updates unavailable'), findsNothing);
       await tester.tap(find.text('Updates'));
       await tester.pumpAndSettle();
@@ -193,7 +337,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('You are all caught up'), findsOneWidget);
       expect(notificationLoads, 2);
-      expect(requestLoads, 1);
+      expect(requestLoads, 2);
     },
   );
 }

@@ -12,7 +12,7 @@ from accounts.permissions import has_role
 from config.api import ReferencePagination
 
 from .access import visible_requests
-from .evidence import evidence_storage, prepare_photo
+from .evidence import evidence_storage, open_evidence_preview, prepare_photo
 from .models import Attachment, Priority, ServiceRequest, StatusHistory
 from .submission import edit_request, submit_request
 from .workflow import (
@@ -44,6 +44,7 @@ class UpdateActionSerializer(serializers.Serializer):
 
 
 class RequestSerializer(serializers.ModelSerializer):
+    title = serializers.CharField(read_only=True)
     building = serializers.IntegerField(source="room.building_id", read_only=True)
     room_name = serializers.CharField(source="room.name", read_only=True)
     category_name = serializers.CharField(source="category.name", read_only=True)
@@ -51,7 +52,7 @@ class RequestSerializer(serializers.ModelSerializer):
     class Meta:
         model = ServiceRequest
         fields = (
-            "id", "reference", "building", "room", "room_name", "category", "category_name", "description",
+            "id", "reference", "title", "building", "room", "room_name", "category", "category_name", "description",
             "status", "priority", "submitted_at", "updated_at", "acknowledged_at",
         )
         read_only_fields = ("id", "reference", "status", "priority", "submitted_at", "updated_at", "acknowledged_at")
@@ -120,7 +121,7 @@ class RequestViewSet(
     search_fields = ("description", "reference")
 
     def get_queryset(self):
-        queryset = ServiceRequest.objects.select_related("room").order_by("-submitted_at", "-pk")
+        queryset = ServiceRequest.objects.select_related("room", "category").order_by("-submitted_at", "-pk")
         return visible_requests(self.request.user, queryset)
 
     def filter_queryset(self, queryset):
@@ -222,12 +223,30 @@ class RequestViewSet(
         url_name="attachment-content",
     )
     def attachment_content(self, request, pk=None, file_id=None):
+        return self._attachment_response(file_id)
+
+    @action(
+        detail=True, methods=["get"], url_path=r"attachments/(?P<file_id>[0-9]+)/preview",
+        url_name="attachment-preview",
+    )
+    def attachment_preview(self, request, pk=None, file_id=None):
+        return self._attachment_response(file_id, preview=True)
+
+    def _attachment_response(self, file_id, *, preview=False):
         attachment = get_object_or_404(self.get_object().attachments, pk=file_id)
+        storage = evidence_storage()
         try:
-            photo = evidence_storage().open(attachment.storage_key)
+            photo = (
+                open_evidence_preview(storage, attachment.storage_key)
+                if preview else storage.open(attachment.storage_key)
+            )
         except FileNotFoundError:
             raise Http404 from None
-        response = FileResponse(photo, content_type=attachment.media_type, filename="evidence.jpg")
+        response = FileResponse(
+            photo,
+            content_type="image/jpeg" if preview else attachment.media_type,
+            filename="evidence-preview.jpg" if preview else "evidence.jpg",
+        )
         response["Cache-Control"] = "private, no-store"
         response["X-Content-Type-Options"] = "nosniff"
         return response

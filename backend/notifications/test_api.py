@@ -31,6 +31,7 @@ class NotificationApiTests(TestCase):
         response = client.get(reverse("notification-list"), {"unread": "true"})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["count"], 1)
+        self.assertEqual(response.data["results"][0]["request_title"], "Issue")
         read = client.post(reverse("notification-read", args=[self.notification.pk]))
         self.assertEqual(read.status_code, 200)
         self.assertIsNotNone(Notification.objects.get(pk=self.notification.pk).read_at)

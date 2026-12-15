@@ -49,19 +49,22 @@ class OperationsWebTests(TestCase):
         self.client.force_login(self.admin)
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, str(self.request.reference))
+        self.assertContains(response, self.request.title)
+        self.assertNotContains(response, str(self.request.reference))
         self.assertContains(response, "Submitted")
 
     def test_detail_can_review_and_filter(self):
         self.client.force_login(self.admin)
         response = self.client.get(self.detail)
         self.assertContains(response, "Move to review")
+        self.assertContains(response, self.request.title)
+        self.assertContains(response, str(self.request.reference))
         self.assertNotContains(response, 'value="assign"')
         self.assertRedirects(self.dispatch("review"), self.detail)
         self.request.refresh_from_db()
         self.assertEqual(self.request.status, Status.UNDER_REVIEW)
         filtered = self.client.get(reverse("operations-dashboard"), {"status": Status.SUBMITTED})
-        self.assertNotContains(filtered, str(self.request.reference))
+        self.assertNotContains(filtered, self.request.title)
 
     def test_queue_paginates_stably_and_finds_older_references(self):
         self.client.force_login(self.admin)
