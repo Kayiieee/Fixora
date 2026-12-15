@@ -1,4 +1,5 @@
 {% extends "maintenance/base.html" %}
+{% load static %}
 {% block title %}Administrator sign-in{% endblock %}
 {% block layout %}
 <main class="grid min-h-screen lg:grid-cols-[2fr_3fr]">
@@ -13,8 +14,22 @@
                 {% csrf_token %}
                 {{ form.as_p }}
                 <input type="hidden" name="next" value="{{ next }}">
+                {% if demo_account %}
+                <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                    <p class="mb-3 text-sm text-slate-600">Demo account · {{ demo_account.username }}</p>
+                    <button class="button-secondary w-full" type="button" id="fill-demo-account"
+                        data-username="{{ demo_account.username }}" data-password="{{ demo_account.password }}">Use demo account</button>
+                    <span class="sr-only" id="demo-account-status" role="status"></span>
+                </div>
+                <script src="{% static 'accounts/demo-login.js' %}" defer></script>
+                {% endif %}
                 <button class="button w-full" type="submit">Sign in</button>
             </form>
+            {% if android_apk_available %}
+            <div class="mt-6 border-t border-slate-200 pt-4">
+                <a class="button-secondary w-full" href="{% url 'android-apk-download' %}">Download APK</a>
+            </div>
+            {% endif %}
         </div>
     </div>
 </main>

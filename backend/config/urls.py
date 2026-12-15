@@ -22,7 +22,7 @@ from rest_framework.routers import SimpleRouter
 
 from accounts.api import MobileLoginView, MobileLogoutView, MobileProfileView, MobileRefreshView, MobileRegisterView
 from accounts.technicians import TechnicianViewSet
-from accounts.views import AdministratorLoginView, administrator_profile, application_home
+from accounts.views import AdministratorLoginView, administrator_profile, application_home, download_android_apk
 from facilities.api import BuildingViewSet, CategoryViewSet, RoomViewSet
 from maintenance.api import RequestViewSet
 from maintenance.views import dashboard, reports, request_attachment, request_detail
@@ -55,6 +55,7 @@ urlpatterns = [
     ),
     path('admin/', admin.site.urls),
     path('accounts/login/', AdministratorLoginView.as_view(), name='administrator_login'),
+    path('downloads/fixora.apk', download_android_apk, name='android-apk-download'),
     path('accounts/logout/', LogoutView.as_view(), name='administrator_logout'),
     path('accounts/profile/', administrator_profile, name='administrator_profile'),
     path('api/v1/auth/login/', MobileLoginView.as_view(), name='mobile_login'),

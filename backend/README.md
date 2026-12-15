@@ -47,6 +47,8 @@ Use your locally chosen superuser credentials at `http://127.0.0.1:8000/admin/`.
 
 The administrator website sign-in is at `http://127.0.0.1:8000/accounts/login/`. A maintenance administrator can sign in there and edit their display name. The Django administration site uses Django staff privileges. For mobile sign-in, refresh, logout and profile requests, see the [API contract](docs/API_SPECIFICATION.md).
 
+To enable **Use demo account** on the development sign-in page, run `manage.py seed_demo_data`, set `FIXORA_DEMO_ADMIN_PASSWORD` in `.env` to a password dedicated to the demo, and restart Django. Anyone who can open that sign-in page can use the demo administrator while `DJANGO_DEBUG=True`.
+
 ### Web styles
 
 Django serves the compiled Tailwind stylesheets from `maintenance/static/maintenance/`.
@@ -69,6 +71,10 @@ flutter analyze
 flutter test
 flutter build apk --debug
 ```
+
+With `DJANGO_DEBUG=True`, the sign-in page offers **Download APK** once `mobile/build/app/outputs/flutter-apk/app-debug.apk` exists. The default Flutter API URL targets the Android emulator. For another device, build with `--dart-define=FIXORA_API_URL=<reachable API URL>` including the trailing `/api/v1/`. The local USB setup uses `http://127.0.0.1:8126/api/v1/`, Django on port `8126`, and `adb reverse tcp:8126 tcp:8126`.
+
+For a deployment, set `FIXORA_ANDROID_APK_PATH` to the signed APK on the Django server. The path can be absolute or relative to `backend/`.
 
 ## Git
 
