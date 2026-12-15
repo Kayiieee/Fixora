@@ -1,2 +1,0 @@
-[tool.vercel.scripts]
-build = 'DATABASE_URL="${DATABASE_URL_UNPOOLED:-$DATABASE_URL}" python manage.py migrate --noinput'
