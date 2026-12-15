@@ -59,3 +59,14 @@ class AdministratorNavigationTests(TestCase):
                 self.assertEqual(response["Content-Disposition"], 'attachment; filename="Fixora.apk"')
                 self.assertEqual(b"".join(response.streaming_content), b"test APK contents")
 
+
+    @override_settings(DEBUG=False, ANDROID_APK_PATH="", ANDROID_APK_URL="https://downloads.example.com/Fixora.apk")
+    def test_public_apk_download_redirects_to_hosted_release(self):
+        url = reverse("android-apk-download")
+        login_url = reverse("administrator_login")
+        self.assertContains(self.client.get(login_url), f'href="{url}"')
+        self.assertRedirects(self.client.get(url), "https://downloads.example.com/Fixora.apk", fetch_redirect_response=False)
+
+        with self.settings(ANDROID_APK_URL="http://downloads.example.com/Fixora.apk"):
+            self.assertEqual(self.client.get(url).status_code, 404)
+            self.assertNotContains(self.client.get(login_url), "Download APK")

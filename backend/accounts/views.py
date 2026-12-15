@@ -5,6 +5,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.views import LoginView
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.validators import URLValidator
 from django.forms import ModelForm
 from django.http import FileResponse, Http404
 from django.shortcuts import redirect, render
@@ -38,8 +39,19 @@ class AdministratorLoginView(LoginView):
         context = super().get_context_data(**kwargs)
         context["demo_account"] = demo_administrator_credentials()
         apk = _android_apk_path()
-        context["android_apk_available"] = apk is not None and apk.is_file()
+        context["android_apk_available"] = bool(_android_apk_url() or (apk is not None and apk.is_file()))
         return context
+
+
+def _android_apk_url():
+    url = settings.ANDROID_APK_URL
+    if not url:
+        return None
+    try:
+        URLValidator(schemes=["https"])(url)
+    except ValidationError:
+        return None
+    return url
 
 
 def _android_apk_path():
@@ -52,6 +64,8 @@ def _android_apk_path():
 
 @require_safe
 def download_android_apk(request):
+    if url := _android_apk_url():
+        return redirect(url)
     apk = _android_apk_path()
     if apk is None or not apk.is_file():
         raise Http404("The Android APK is unavailable.")

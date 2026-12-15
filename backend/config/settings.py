@@ -89,6 +89,7 @@ AUTHENTICATION_BACKENDS = [
 ]
 DEMO_ADMIN_PASSWORD = env('FIXORA_DEMO_ADMIN_PASSWORD', default='')
 ANDROID_APK_PATH = env('FIXORA_ANDROID_APK_PATH', default='')
+ANDROID_APK_URL = env('FIXORA_ANDROID_APK_URL', default='')
 LOGIN_URL = 'administrator_login'
 LOGIN_REDIRECT_URL = 'operations-dashboard'
 LOGOUT_REDIRECT_URL = 'administrator_login'

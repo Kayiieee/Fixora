@@ -76,7 +76,7 @@ flutter build apk --debug
 
 With `DJANGO_DEBUG=True`, the sign-in page offers **Download APK** once `mobile/build/app/outputs/flutter-apk/app-debug.apk` exists. The default Flutter API URL targets the Android emulator. For another device, build with `--dart-define=FIXORA_API_URL=<reachable API URL>` including the trailing `/api/v1/`. The local USB setup uses `http://127.0.0.1:8126/api/v1/`, Django on port `8126`, and `adb reverse tcp:8126 tcp:8126`.
 
-For a deployment, set `FIXORA_ANDROID_APK_PATH` to the signed APK on the Django server. The path can be absolute or relative to `backend/`.
+On Vercel, publish the signed APK to static hosting and set `FIXORA_ANDROID_APK_URL` to its HTTPS download URL. On a server with local files, `FIXORA_ANDROID_APK_PATH` can be an absolute path or relative to `backend/`.
 
 ## Git
 
