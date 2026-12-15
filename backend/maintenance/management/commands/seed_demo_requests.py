@@ -11,6 +11,7 @@ from django.db import transaction
 from PIL import Image, ImageDraw
 
 from accounts.models import User
+from facilities.management.commands.seed_demo_data import seed_named_reference
 from facilities.models import Building, Category, Room
 from maintenance.evidence import evidence_storage
 from maintenance.models import AttachmentPurpose, Priority, ServiceRequest, Status, StatusHistory
@@ -27,21 +28,21 @@ from maintenance.workflow import (
 
 
 LOCATIONS = {
-    "library": ("DEMO-LIB", "Demo Library", "READ", "Reading Room"),
-    "class": ("DEMO", "Demo Academic Building", "101", "Demo Classroom"),
-    "lab": ("DEMO-SCI", "Demo Science Building", "LAB", "Teaching Laboratory"),
-    "restroom": ("DEMO", "Demo Academic Building", "WC", "Ground-Floor Restroom"),
-    "hall": ("DEMO", "Demo Academic Building", "COMMON", "Demo Common Area"),
-    "grounds": ("DEMO-GYM", "Demo Recreation Center", "ENTRY", "Main Entrance Walkway"),
+    "library": ("DEMO-LIB", "Library", "READ", "Reading Room"),
+    "class": ("DEMO", "Academic Building", "101", "Classroom"),
+    "lab": ("DEMO-SCI", "Science Building", "LAB", "Teaching Laboratory"),
+    "restroom": ("DEMO", "Academic Building", "WC", "Ground-Floor Restroom"),
+    "hall": ("DEMO", "Academic Building", "COMMON", "Common Area"),
+    "grounds": ("DEMO-GYM", "Recreation Center", "ENTRY", "Main Entrance Walkway"),
 }
 
 CATEGORIES = {
-    "electrical": "Demo Electrical",
-    "it": "Demo IT",
-    "plumbing": "Demo Plumbing",
-    "building": "Demo Building Repairs",
-    "grounds": "Demo Grounds",
-    "ventilation": "Demo Ventilation",
+    "electrical": "Electrical",
+    "it": "IT",
+    "plumbing": "Plumbing",
+    "building": "Building Repairs",
+    "grounds": "Grounds",
+    "ventilation": "Ventilation",
 }
 
 # Each slug stays stable so reseeding preserves changes made by demo users.
@@ -95,10 +96,10 @@ class Command(BaseCommand):
         technician = User.objects.get(username="demo-technician")
         rooms = {}
         for key, (building_code, building_name, room_code, room_name) in LOCATIONS.items():
-            building, _ = Building.objects.get_or_create(code=building_code, defaults={"name": building_name})
-            rooms[key], _ = Room.objects.get_or_create(building=building, code=room_code, defaults={"name": room_name})
+            building = seed_named_reference(Building, building_name, code=building_code)
+            rooms[key] = seed_named_reference(Room, room_name, building=building, code=room_code)
         categories = {
-            key: Category.objects.get_or_create(code=f"DEMO-{key.upper()}", defaults={"name": name})[0]
+            key: seed_named_reference(Category, name, code=f"DEMO-{key.upper()}")
             for key, name in CATEGORIES.items()
         }
 

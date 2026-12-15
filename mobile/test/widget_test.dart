@@ -56,6 +56,8 @@ void main() {
                 'kind': 'status',
                 'reference': next ? 'second-notice' : 'first-notice',
                 'request_title': next ? 'Broken light' : 'Leaking tap',
+                'event_status': next ? 'completed' : 'under_review',
+                'created_at': '2026-12-15T19:30:00Z',
               },
             ],
           });
@@ -79,6 +81,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Leaking tap'), findsOneWidget);
       expect(find.text('Broken light'), findsOneWidget);
+      if (role == 'requester') {
+        expect(find.text('Repair completed'), findsOneWidget);
+        expect(find.text('Under review'), findsOneWidget);
+        expect(find.textContaining('3:30 AM PHT'), findsNWidgets(2));
+      }
       expect(button, findsNothing);
     });
   }
@@ -263,8 +270,11 @@ void main() {
     await tester.ensureVisible(check);
     await tester.tap(check);
     await tester.pumpAndSettle();
-    expect(find.text('Request submitted'), findsOneWidget);
-    expect(find.text('confirmed-test-reference'), findsOneWidget);
+    expect(find.text('Request submitted successfully.'), findsOneWidget);
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      0,
+    );
     expect(uploads, 0);
     expect(
       await const FlutterSecureStorage().read(

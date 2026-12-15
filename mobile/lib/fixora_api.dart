@@ -43,6 +43,7 @@ class RequestSummary {
     required this.status,
     required this.description,
     this.serverTitle,
+    this.submittedAt,
     required this.priority,
     required this.roomName,
     required this.categoryName,
@@ -54,6 +55,7 @@ class RequestSummary {
     status: json['status'] as String,
     description: json['description'] as String,
     serverTitle: json['title'] as String?,
+    submittedAt: DateTime.tryParse(json['submitted_at'] as String? ?? ''),
     priority: json['priority'] as String? ?? 'normal',
     roomName: json['room_name'] as String? ?? 'Room unavailable',
     categoryName: json['category_name'] as String? ?? 'Category unavailable',
@@ -64,6 +66,7 @@ class RequestSummary {
   final String status;
   final String description;
   final String? serverTitle;
+  final DateTime? submittedAt;
   final String priority;
   final String roomName;
   final String categoryName;
@@ -87,6 +90,10 @@ class NotificationItem {
     required this.kind,
     required this.reference,
     this.requestTitle = 'Maintenance request',
+    this.requestId,
+    this.roomName,
+    this.eventStatus,
+    this.createdAt,
     required this.read,
   });
   factory NotificationItem.fromJson(Map<String, dynamic> json) =>
@@ -95,12 +102,20 @@ class NotificationItem {
         kind: json['kind'] as String,
         reference: json['reference'] as String,
         requestTitle: json['request_title'] as String? ?? 'Maintenance request',
+        requestId: json['request_id'] as int?,
+        roomName: json['room_name'] as String?,
+        eventStatus: json['event_status'] as String?,
+        createdAt: DateTime.tryParse(json['created_at'] as String? ?? ''),
         read: json['read_at'] != null,
       );
   final int id;
   final String kind;
   final String reference;
   final String requestTitle;
+  final int? requestId;
+  final String? roomName;
+  final String? eventStatus;
+  final DateTime? createdAt;
   final bool read;
 }
 
