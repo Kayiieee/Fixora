@@ -88,7 +88,6 @@ AUTHENTICATION_BACKENDS = [
     'accounts.demo.DemoAdministratorBackend',
 ]
 DEMO_ADMIN_PASSWORD = env('FIXORA_DEMO_ADMIN_PASSWORD', default='')
-SHOW_REVIEWER_DEMO_ACCOUNTS = env.bool('FIXORA_SHOW_REVIEWER_DEMO_ACCOUNTS', default=False)
 ANDROID_APK_PATH = env('FIXORA_ANDROID_APK_PATH', default='')
 ANDROID_APK_URL = env('FIXORA_ANDROID_APK_URL', default='')
 LOGIN_URL = 'administrator_login'
