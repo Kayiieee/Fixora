@@ -27,9 +27,14 @@ environ.Env.read_env(BASE_DIR / '.env')
 SECRET_KEY = env('DJANGO_SECRET_KEY')
 
 # SECURITY WARNING: don't run with debug turned on in production!
+VERCEL_HOSTING = env.bool('VERCEL', default=False)
 DEBUG = env.bool('DJANGO_DEBUG', default=False)
 
 ALLOWED_HOSTS = env.list('DJANGO_ALLOWED_HOSTS', default=['localhost', '127.0.0.1'])
+if VERCEL_HOSTING:
+    for variable in ('VERCEL_URL', 'VERCEL_PROJECT_PRODUCTION_URL', 'VERCEL_BRANCH_URL'):
+        if hostname := env(variable, default=''):
+            ALLOWED_HOSTS.append(hostname)
 
 
 # Application definition
@@ -95,7 +100,7 @@ SECURE_HSTS_SECONDS = env.int('DJANGO_SECURE_HSTS_SECONDS', default=0)
 SECURE_HSTS_INCLUDE_SUBDOMAINS = env.bool('DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS', default=False)
 SECURE_HSTS_PRELOAD = env.bool('DJANGO_SECURE_HSTS_PRELOAD', default=False)
 SECURE_CONTENT_TYPE_NOSNIFF = True
-SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https') if env.bool('DJANGO_TRUST_PROXY_SSL', default=False) else None
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https') if env.bool('DJANGO_TRUST_PROXY_SSL', default=VERCEL_HOSTING) else None
 CSRF_TRUSTED_ORIGINS = env.list('DJANGO_CSRF_TRUSTED_ORIGINS', default=[])
 
 REST_FRAMEWORK = {
@@ -132,6 +137,14 @@ DATABASES = {
         'PORT': env.int('POSTGRES_PORT', default=5432),
     }
 }
+
+if env('DATABASE_URL', default=''):
+    DATABASES['default'] = env.db_url('DATABASE_URL')
+    DATABASES['default']['DISABLE_SERVER_SIDE_CURSORS'] = True
+elif VERCEL_HOSTING:
+    from django.core.exceptions import ImproperlyConfigured
+
+    raise ImproperlyConfigured('Connect PostgreSQL and set DATABASE_URL before deploying Fixora.')
 
 
 # Password validation

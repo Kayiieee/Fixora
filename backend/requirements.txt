@@ -16,3 +16,4 @@ rpds-py==2026.9.1
 sqlparse==0.6.1
 tzdata==2026.6
 uritemplate==4.2.0
+vercel-blob==0.6.4

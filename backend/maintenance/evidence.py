@@ -11,12 +11,16 @@ from django.core.files.storage import FileSystemStorage
 from PIL import Image, ImageOps
 from rest_framework.exceptions import ValidationError
 
-MAX_PHOTO_BYTES = 5 * 1024 * 1024
 MAX_PHOTO_PIXELS = 16_000_000
 PREVIEW_SIZE = (480, 360)
+VERCEL_PHOTO_LIMIT_MB = 4
 
 
 def evidence_storage():
+    if settings.VERCEL_HOSTING:
+        from .blob_storage import PrivateBlobEvidenceStorage
+
+        return PrivateBlobEvidenceStorage()
     return FileSystemStorage(location=settings.PRIVATE_MEDIA_ROOT)
 
 
@@ -43,7 +47,11 @@ def open_evidence_preview(storage, storage_key):
             raise FileNotFoundError("Evidence preview is unavailable.") from error
 
     content = output.getvalue()
-    _cache_preview(Path(storage.path(preview_key)), content)
+    if isinstance(storage, FileSystemStorage):
+        _cache_preview(Path(storage.path(preview_key)), content)
+    else:
+        with suppress(OSError):
+            storage.save_preview(preview_key, content)
     return ContentFile(content, name="evidence-preview.jpg")
 
 
@@ -66,8 +74,10 @@ def _cache_preview(path, content):
 
 
 def prepare_photo(upload):
-    if not 0 < upload.size <= MAX_PHOTO_BYTES:
-        raise ValidationError("Select a photo no larger than 5 MB.")
+    limit_mb = VERCEL_PHOTO_LIMIT_MB if settings.VERCEL_HOSTING else 5
+    limit_bytes = limit_mb * 1024 * 1024
+    if not 0 < upload.size <= limit_bytes:
+        raise ValidationError(f"Select a photo no larger than {limit_mb} MB.")
     try:
         with Image.open(upload, formats=("JPEG", "PNG")) as image:
             if image.width * image.height > MAX_PHOTO_PIXELS or getattr(image, "n_frames", 1) != 1:
@@ -80,6 +90,6 @@ def prepare_photo(upload):
             clean_image.save(output, format="JPEG", quality=88)
     except (OSError, Image.DecompressionBombError, SyntaxError, ValueError):
         raise ValidationError("Select a readable JPEG or PNG image.") from None
-    if output.tell() > MAX_PHOTO_BYTES:
+    if output.tell() > limit_bytes:
         raise ValidationError("The processed photo is too large. Choose a smaller image.")
     return ContentFile(output.getvalue(), name=f"{uuid4().hex}.jpg")
