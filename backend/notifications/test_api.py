@@ -19,7 +19,10 @@ class NotificationApiTests(TestCase):
         room = Room.objects.create(building=building, code="1", name="Room")
         category = Category.objects.create(code="NT-G", name="General")
         cls.request = ServiceRequest.objects.create(requester=cls.owner, room=room, category=category, description="Issue")
-        cls.notification = Notification.objects.create(recipient=cls.owner, request=cls.request, kind=NotificationKind.STATUS, event_key="test:1")
+        cls.notification = Notification.objects.create(
+            recipient=cls.owner, request=cls.request, kind=NotificationKind.STATUS,
+            event_key=f"status:{cls.request.pk}:under_review",
+        )
 
     def api(self, user):
         client = APIClient()
@@ -32,6 +35,8 @@ class NotificationApiTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["count"], 1)
         self.assertEqual(response.data["results"][0]["request_title"], "Issue")
+        self.assertEqual(response.data["results"][0]["event_status"], "under_review")
+        self.assertEqual(response.data["results"][0]["request_id"], self.request.pk)
         read = client.post(reverse("notification-read", args=[self.notification.pk]))
         self.assertEqual(read.status_code, 200)
         self.assertIsNotNone(Notification.objects.get(pk=self.notification.pk).read_at)

@@ -85,7 +85,6 @@ class _RequestScreenState extends State<RequestScreen> {
   bool _busy = false;
   int _tab = 0;
   String? _error;
-  String? _reference;
   String? _submissionKey;
   RequestDraft? _submissionPayload;
   bool _submissionReady = false;
@@ -138,7 +137,10 @@ class _RequestScreenState extends State<RequestScreen> {
   Future<void> _restore() async {
     try {
       if (await _api.restoreSession() && mounted) {
-        setState(() => _signedIn = true);
+        setState(() {
+          _signedIn = true;
+          _tab = _api.role == 'requester' ? 1 : 0;
+        });
         await _recoverPhoto();
         unawaited(_loadForRole());
       }
@@ -165,7 +167,7 @@ class _RequestScreenState extends State<RequestScreen> {
       _showPassword = false;
       _tab = 0;
       _error = _signingOut ? null : const SessionExpired().message;
-      _reference = _submissionKey = null;
+      _submissionKey = null;
       _submissionPayload = null;
       _submissionReady = _retrySubmission = _lockSubmissionFields = false;
       _hasDraft = false;
@@ -280,7 +282,9 @@ class _RequestScreenState extends State<RequestScreen> {
     },
   );
 
-  Future<void> _markRead(int id) => _perform(() async {
+  Future<void> _markRead(int id) => _perform(() => _setNotificationRead(id));
+
+  Future<void> _setNotificationRead(int id) async {
     final item = await _api.markNotificationRead(id);
     if (!mounted) return;
     setState(
@@ -288,6 +292,13 @@ class _RequestScreenState extends State<RequestScreen> {
         for (final current in _notifications) current.id == id ? item : current,
       ],
     );
+  }
+
+  Future<void> _openUpdate(NotificationItem notification) => _perform(() async {
+    final id = notification.requestId;
+    final request = id == null ? null : await _api.request(id);
+    if (!notification.read) await _setNotificationRead(notification.id);
+    if (mounted && request != null) unawaited(_showRequest(context, request));
   });
 
   Widget _loadMore(_Section section) {
@@ -429,7 +440,10 @@ class _RequestScreenState extends State<RequestScreen> {
     await _api.signIn(_username.text.trim(), _password.text);
     if (!mounted || !_api.signedIn) return;
     _password.clear();
-    setState(() => _signedIn = true);
+    setState(() {
+      _signedIn = true;
+      _tab = _api.role == 'requester' ? 1 : 0;
+    });
     unawaited(_loadForRole());
   });
 
@@ -590,7 +604,7 @@ class _RequestScreenState extends State<RequestScreen> {
       if (!_retrySubmission) return;
       final reference = await _api.submissionReference(existing);
       if (reference != null) {
-        await _finishSubmission(existing, reference);
+        await _finishSubmission(existing);
         return;
       }
     }
@@ -618,9 +632,8 @@ class _RequestScreenState extends State<RequestScreen> {
       _retrySubmission = false;
       _lockSubmissionFields = true;
     });
-    final String reference;
     try {
-      reference = await _api.submit(
+      await _api.submit(
         room: saved.room!,
         category: saved.category!,
         description: saved.description.trim(),
@@ -650,13 +663,13 @@ class _RequestScreenState extends State<RequestScreen> {
       }
       rethrow;
     }
-    await _finishSubmission(key, reference);
+    await _finishSubmission(key);
   });
 
   Future<void> _resolveSubmission(String key) async {
     final reference = await _api.submissionReference(key);
     if (reference != null) {
-      await _finishSubmission(key, reference);
+      await _finishSubmission(key);
     } else if (mounted) {
       setState(() {
         _retrySubmission = true;
@@ -665,24 +678,46 @@ class _RequestScreenState extends State<RequestScreen> {
     }
   }
 
-  Future<void> _finishSubmission(String key, String reference) async {
+  Future<void> _finishSubmission(String key) async {
     await _api.saveDraft(null, submission: true);
     await _api.saveDraft(null);
     await _api.forgetSubmission(key);
     if (!mounted) return;
     setState(() {
-      _reference = reference;
+      _tab = 0;
+      _description.clear();
+      _building = _room = _category = null;
+      _rooms = [];
+      _photo = null;
+      _loads.remove(_Section.rooms);
+      _loads.remove(_Section.requests);
+      _loadErrors.remove(_Section.rooms);
       _submissionKey = null;
       _submissionPayload = null;
       _hasDraft = false;
       _lockSubmissionFields = _retrySubmission = false;
       _error = null;
     });
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Request submitted successfully.')),
+    );
     unawaited(_loadRequests());
   }
 
   String? _required(String? value) =>
       value == null || value.trim().isEmpty ? 'This field is required.' : null;
+
+  String _campusTime(DateTime? value) {
+    if (value == null) return '';
+    // Manila currently uses UTC+08:00 year round, independent of device time.
+    final manila = value.toUtc().add(const Duration(hours: 8));
+    final format = MaterialLocalizations.of(context);
+    final time = format.formatTimeOfDay(
+      TimeOfDay.fromDateTime(manila),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
+    return '${format.formatShortDate(manila)} · $time PHT';
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -697,17 +732,23 @@ class _RequestScreenState extends State<RequestScreen> {
     bottomNavigationBar: _signedIn && _api.role == 'requester'
         ? NavigationBar(
             selectedIndex: _tab,
-            onDestinationSelected: (value) => setState(() => _tab = value),
+            onDestinationSelected: (value) {
+              final enteringUpdates = _tab != value && value == 2;
+              setState(() => _tab = value);
+              if (enteringUpdates && _isLoaded(_Section.notifications)) {
+                unawaited(_loadNotifications());
+              }
+            },
             destinations: const [
-              NavigationDestination(
-                icon: Icon(Icons.add_circle_outline),
-                selectedIcon: Icon(Icons.add_circle),
-                label: 'New request',
-              ),
               NavigationDestination(
                 icon: Icon(Icons.inbox_outlined),
                 selectedIcon: Icon(Icons.inbox),
                 label: 'My requests',
+              ),
+              NavigationDestination(
+                icon: Icon(Icons.add_circle_outline),
+                selectedIcon: Icon(Icons.add_circle),
+                label: 'New request',
               ),
               NavigationDestination(
                 icon: Icon(Icons.notifications_none),
@@ -993,9 +1034,13 @@ class _RequestScreenState extends State<RequestScreen> {
         ),
       ]);
     }
-    if (_tab == 1) return _requestsView(context);
-    if (_tab == 2) return _updatesView(context);
-    return _newRequestView(context);
+    final view = switch (_tab) {
+      0 => _requestsView(context),
+      2 => _updatesView(context),
+      _ => _newRequestView(context),
+    };
+    if (MediaQuery.disableAnimationsOf(context)) return view;
+    return view.animate(key: ValueKey(_tab)).fadeIn(duration: 180.ms);
   }
 
   Widget _technicianView(BuildContext context) {
@@ -1389,7 +1434,7 @@ class _RequestScreenState extends State<RequestScreen> {
           ),
           ...events.map(
             (event) => Text(
-              '${event['from_status'] ?? 'New'} → ${event['to_status'] ?? 'Updated'} · ${event['created_at'] ?? ''}',
+              '${event['from_status'] ?? 'New'} → ${event['to_status'] ?? 'Updated'} · ${_campusTime(DateTime.tryParse(event['created_at'] as String? ?? ''))}',
             ),
           ),
         ],
@@ -1549,11 +1594,9 @@ class _RequestScreenState extends State<RequestScreen> {
             ?.copyWith(fontWeight: FontWeight.w800),
       ),
       const SizedBox(height: 20),
-      _reference == null
-          ? Card(
-              child: Padding(padding: const EdgeInsets.all(20), child: form),
-            )
-          : _success(context),
+      Card(
+        child: Padding(padding: const EdgeInsets.all(20), child: form),
+      ),
     ]).animate().fadeIn(duration: 350.ms).slideY(begin: .04, end: 0);
   }
 
@@ -1583,46 +1626,6 @@ class _RequestScreenState extends State<RequestScreen> {
         : onChanged,
     validator: (value) => value == null ? 'Select a field.' : null,
   );
-
-  Widget _success(BuildContext context) => Card(
-    color: Theme.of(context).colorScheme.primaryContainer,
-    child: Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            Icons.check_circle_rounded,
-            color: Theme.of(context).colorScheme.primary,
-            size: 42,
-          ),
-          const SizedBox(height: 14),
-          Text(
-            'Request submitted',
-            style: Theme.of(context).textTheme.titleLarge
-                ?.copyWith(fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 6),
-          const Text('Keep this reference for updates:'),
-          const SizedBox(height: 4),
-          SelectableText(
-            _reference!,
-            style: Theme.of(context).textTheme.headlineSmall
-                ?.copyWith(fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 18),
-          FilledButton(
-            onPressed: () => setState(() {
-              _reference = null;
-              _description.clear();
-              _photo = null;
-            }),
-            child: const Text('Create another request'),
-          ),
-        ],
-      ),
-    ),
-  ).animate().scale(duration: 400.ms, curve: Curves.easeOutBack);
 
   Widget _requestsView(BuildContext context) => _page([
     _sectionFeedback(_Section.requests, _loadRequests),
@@ -1676,6 +1679,16 @@ class _RequestScreenState extends State<RequestScreen> {
     ),
   ).animate().fadeIn(duration: 250.ms).slideX(begin: .04, end: 0);
 
+  String _updateHeadline(NotificationItem item) => switch (item.eventStatus) {
+    'submitted' => 'Request received',
+    'under_review' => 'Under review',
+    'assigned' => 'Technician assigned',
+    'in_progress' => 'Work in progress',
+    'completed' => 'Repair completed',
+    'closed' => 'Request closed',
+    _ => item.kind == 'assignment' ? 'Technician assigned' : 'Request updated',
+  };
+
   Widget _updatesView(BuildContext context) => _page([
     _sectionFeedback(_Section.notifications, _loadNotifications),
     Text(
@@ -1709,11 +1722,23 @@ class _RequestScreenState extends State<RequestScreen> {
             ),
           ),
           title: Text(
-            item.kind,
+            _updateHeadline(item),
             style: const TextStyle(fontWeight: FontWeight.w700),
           ),
-          subtitle: Text(item.requestTitle),
-          onTap: item.read ? null : () => _markRead(item.id),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(item.requestTitle),
+              if (item.roomName case final String room) Text(room),
+              if (item.createdAt != null) Text(_campusTime(item.createdAt)),
+            ],
+          ),
+          trailing: item.read
+              ? null
+              : const Icon(Icons.circle, size: 10, semanticLabel: 'Unread'),
+          onTap: _busy || (item.read && item.requestId == null)
+              ? null
+              : () => _openUpdate(item),
         ),
       ),
     ),
@@ -1857,6 +1882,8 @@ class _RequestScreenState extends State<RequestScreen> {
           const SizedBox(height: 12),
           SelectableText('Reference ${item.reference}'),
           Chip(label: Text(item.status.replaceAll('_', ' '))),
+          if (item.submittedAt != null)
+            Text('Submitted ${_campusTime(item.submittedAt)}'),
           const SizedBox(height: 16),
           Text(item.description, style: Theme.of(context).textTheme.bodyLarge),
           const SizedBox(height: 14),
@@ -1881,7 +1908,7 @@ class _RequestScreenState extends State<RequestScreen> {
                           Padding(
                             padding: const EdgeInsets.symmetric(vertical: 3),
                             child: Text(
-                              '${rawEvent['to_status'] ?? 'Update'} · ${rawEvent['created_at'] ?? ''}',
+                              '${rawEvent['to_status'] ?? 'Update'} · ${_campusTime(DateTime.tryParse(rawEvent['created_at'] as String? ?? ''))}',
                             ),
                           ),
                     ],

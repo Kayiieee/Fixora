@@ -7,6 +7,14 @@ from accounts.models import Role, User
 from facilities.models import Building, Category, Room
 
 
+def seed_named_reference(model, name, **lookup):
+    item, created = model.objects.get_or_create(**lookup, defaults={"name": name})
+    if not created and item.name == f"Demo {name}":
+        item.name = name
+        item.save(update_fields=["name"])
+    return item
+
+
 class Command(BaseCommand):
     help = "Create synthetic users and reference data in a development database."
 
@@ -25,13 +33,11 @@ class Command(BaseCommand):
                 },
             )
 
-        building, _ = Building.objects.get_or_create(
-            code="DEMO", defaults={"name": "Demo Academic Building"}
-        )
-        for code, name in (("101", "Demo Classroom"), ("COMMON", "Demo Common Area")):
-            Room.objects.get_or_create(building=building, code=code, defaults={"name": name})
+        building = seed_named_reference(Building, "Academic Building", code="DEMO")
+        for code, name in (("101", "Classroom"), ("COMMON", "Common Area")):
+            seed_named_reference(Room, name, building=building, code=code)
 
-        for code, name in (("DEMO-ELECTRICAL", "Demo Electrical"), ("DEMO-IT", "Demo IT")):
-            Category.objects.get_or_create(code=code, defaults={"name": name})
+        for code, name in (("DEMO-ELECTRICAL", "Electrical"), ("DEMO-IT", "IT")):
+            seed_named_reference(Category, name, code=code)
 
         self.stdout.write(self.style.SUCCESS("Demo users and reference data are ready."))
