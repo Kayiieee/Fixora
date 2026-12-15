@@ -70,3 +70,12 @@ class AdministratorNavigationTests(TestCase):
         with self.settings(ANDROID_APK_URL="http://downloads.example.com/Fixora.apk"):
             self.assertEqual(self.client.get(url).status_code, 404)
             self.assertNotContains(self.client.get(login_url), "Download APK")
+
+    @override_settings(DEBUG=False, SHOW_REVIEWER_DEMO_ACCOUNTS=True, DEMO_ADMIN_PASSWORD="private-fixture")
+    def test_reviewer_section_lists_roles_without_exposing_passwords(self):
+        response = self.client.get(reverse("administrator_login"))
+        for username in ("demo-administrator", "demo-requester", "demo-technician"):
+            self.assertContains(response, username)
+        self.assertContains(response, "Demo accounts for reviewers")
+        self.assertNotContains(response, "private-fixture")
+        self.assertNotContains(response, "data-password=")

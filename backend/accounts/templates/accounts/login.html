@@ -33,6 +33,26 @@
                 {% endif %}
                 <button class="button w-full" type="submit">Sign in</button>
             </form>
+            {% if show_reviewer_demo_accounts %}
+            <section class="mt-6 space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm" aria-labelledby="reviewer-accounts-heading">
+                <h2 id="reviewer-accounts-heading" class="font-semibold">Demo accounts for reviewers</h2>
+                <dl class="space-y-3">
+                    <div>
+                        <dt class="font-semibold">Administrator ? Web</dt>
+                        <dd class="text-slate-600"><code>demo-administrator</code> ? Review and assign requests.</dd>
+                    </div>
+                    <div>
+                        <dt class="font-semibold">Requester ? Android</dt>
+                        <dd class="text-slate-600"><code>demo-requester</code> ? Submit and track reports.</dd>
+                    </div>
+                    <div>
+                        <dt class="font-semibold">Technician ? Android</dt>
+                        <dd class="text-slate-600"><code>demo-technician</code> ? View and update assigned work.</dd>
+                    </div>
+                </dl>
+                <p class="text-slate-600">Use the passwords shared privately by the project team.</p>
+            </section>
+            {% endif %}
             {% if android_apk_available %}
             <div class="mt-6 border-t border-slate-200 pt-4">
                 <a class="button-secondary w-full" href="{% url 'android-apk-download' %}">Download APK</a>

@@ -38,6 +38,7 @@ class AdministratorLoginView(LoginView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["demo_account"] = demo_administrator_credentials()
+        context["show_reviewer_demo_accounts"] = settings.SHOW_REVIEWER_DEMO_ACCOUNTS
         apk = _android_apk_path()
         context["android_apk_available"] = bool(_android_apk_url() or (apk is not None and apk.is_file()))
         return context
