@@ -3,9 +3,17 @@
 {% block title %}Administrator sign-in{% endblock %}
 {% block layout %}
 <main class="grid min-h-screen lg:grid-cols-[2fr_3fr]">
-    <div class="flex flex-col justify-between gap-10 bg-linear-to-br from-slate-950 via-slate-900 to-teal-900 p-6 text-white sm:p-12">
+    <div class="flex flex-col gap-10 bg-linear-to-br from-slate-950 via-slate-900 to-teal-900 p-6 text-white sm:p-12">
         {% include "maintenance/brand.html" %}
-        <p class="hidden max-w-sm text-4xl font-semibold tracking-tight lg:block">Campus maintenance operations</p>
+        <figure class="my-auto hidden w-full max-w-xl self-center lg:block">
+            <img class="w-full rounded-2xl"
+                src="{% static 'accounts/campus-maintenance.webp' %}"
+                width="1152" height="768" loading="lazy"
+                alt="A campus visitor reports a maintenance issue by phone while a technician repairs a pipe.">
+            <figcaption class="mt-6 text-3xl font-semibold tracking-tight">
+                Campus maintenance, from report to repair
+            </figcaption>
+        </figure>
     </div>
     <div class="grid place-items-center px-4 py-10">
         <div class="panel w-full max-w-md p-6 sm:p-9">

@@ -44,6 +44,7 @@ class UpdateActionSerializer(serializers.Serializer):
 
 
 class RequestSerializer(serializers.ModelSerializer):
+    title = serializers.CharField(read_only=True)
     building = serializers.IntegerField(source="room.building_id", read_only=True)
     room_name = serializers.CharField(source="room.name", read_only=True)
     category_name = serializers.CharField(source="category.name", read_only=True)
@@ -51,7 +52,7 @@ class RequestSerializer(serializers.ModelSerializer):
     class Meta:
         model = ServiceRequest
         fields = (
-            "id", "reference", "building", "room", "room_name", "category", "category_name", "description",
+            "id", "reference", "title", "building", "room", "room_name", "category", "category_name", "description",
             "status", "priority", "submitted_at", "updated_at", "acknowledged_at",
         )
         read_only_fields = ("id", "reference", "status", "priority", "submitted_at", "updated_at", "acknowledged_at")

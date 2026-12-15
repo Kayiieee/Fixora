@@ -4,6 +4,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import F, Q
+from django.utils.text import Truncator
 
 
 class Status(models.TextChoices):
@@ -90,8 +91,13 @@ class ServiceRequest(models.Model):
             ),
         ]
 
+    @property
+    def title(self):
+        description = " ".join(self.description.split())
+        return Truncator(description).chars(72) if description else "Maintenance request"
+
     def __str__(self):
-        return str(self.reference)
+        return self.title
 
 
 class Assignment(models.Model):

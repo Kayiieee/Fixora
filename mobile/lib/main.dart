@@ -1133,11 +1133,11 @@ class _RequestScreenState extends State<RequestScreen> {
             child: ListTile(
               leading: const CircleAvatar(child: Icon(Icons.build_outlined)),
               title: Text(
-                item.reference,
+                item.title,
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
               subtitle: Text(
-                '${item.roomName} · ${item.categoryName}\n${item.description}',
+                '${item.roomName} · ${item.categoryName}',
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -1172,7 +1172,7 @@ class _RequestScreenState extends State<RequestScreen> {
       ),
       const SizedBox(height: 16),
       Text(
-        'Actions for ${_selectedTask!.reference}',
+        _selectedTask!.title,
         style: Theme.of(context).textTheme.titleMedium
             ?.copyWith(fontWeight: FontWeight.w700),
       ),
@@ -1183,6 +1183,7 @@ class _RequestScreenState extends State<RequestScreen> {
       ),
       const SizedBox(height: 8),
       Text(_selectedTask!.description),
+      SelectableText('Reference ${_selectedTask!.reference}'),
       const SizedBox(height: 10),
       if (_selectedTask!.status == 'in_progress') ...[
         TextField(
@@ -1291,7 +1292,7 @@ class _RequestScreenState extends State<RequestScreen> {
                     : Icons.notifications_active,
               ),
               title: Text(item.kind),
-              subtitle: Text(item.reference),
+              subtitle: Text(item.requestTitle),
               onTap: item.read ? null : () => _markRead(item.id),
             ),
           ),
@@ -1335,7 +1336,7 @@ class _RequestScreenState extends State<RequestScreen> {
             item.read ? Icons.notifications_none : Icons.notifications_active,
           ),
           title: Text(item.kind),
-          subtitle: Text(item.reference),
+          subtitle: Text(item.requestTitle),
           onTap: item.read ? null : () => _markRead(item.id),
         ),
       ),
@@ -1657,11 +1658,11 @@ class _RequestScreenState extends State<RequestScreen> {
         child: const Icon(Icons.handyman_outlined),
       ),
       title: Text(
-        item.reference,
+        item.title,
         style: const TextStyle(fontWeight: FontWeight.w700),
       ),
       subtitle: Text(
-        item.description,
+        '${item.roomName} ? ${item.categoryName}',
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
       ),
@@ -1711,7 +1712,7 @@ class _RequestScreenState extends State<RequestScreen> {
             item.kind,
             style: const TextStyle(fontWeight: FontWeight.w700),
           ),
-          subtitle: Text(item.reference),
+          subtitle: Text(item.requestTitle),
           onTap: item.read ? null : () => _markRead(item.id),
         ),
       ),
@@ -1849,11 +1850,12 @@ class _RequestScreenState extends State<RequestScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            item.reference,
+            item.title,
             style: Theme.of(context).textTheme.titleLarge
                 ?.copyWith(fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 12),
+          SelectableText('Reference ${item.reference}'),
           Chip(label: Text(item.status.replaceAll('_', ' '))),
           const SizedBox(height: 16),
           Text(item.description, style: Theme.of(context).textTheme.bodyLarge),

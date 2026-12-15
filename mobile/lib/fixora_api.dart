@@ -42,6 +42,7 @@ class RequestSummary {
     required this.reference,
     required this.status,
     required this.description,
+    this.serverTitle,
     required this.priority,
     required this.roomName,
     required this.categoryName,
@@ -52,6 +53,7 @@ class RequestSummary {
     reference: json['reference'] as String,
     status: json['status'] as String,
     description: json['description'] as String,
+    serverTitle: json['title'] as String?,
     priority: json['priority'] as String? ?? 'normal',
     roomName: json['room_name'] as String? ?? 'Room unavailable',
     categoryName: json['category_name'] as String? ?? 'Category unavailable',
@@ -61,10 +63,22 @@ class RequestSummary {
   final String reference;
   final String status;
   final String description;
+  final String? serverTitle;
   final String priority;
   final String roomName;
   final String categoryName;
   final bool acknowledged;
+
+  String get title {
+    final supplied = serverTitle;
+    if (supplied != null && supplied.trim().isNotEmpty) return supplied;
+    final summary = description.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (summary.isEmpty) return 'Maintenance request';
+    final characters = summary.runes;
+    return characters.length <= 72
+        ? summary
+        : '${String.fromCharCodes(characters.take(71)).trimRight()}…';
+  }
 }
 
 class NotificationItem {
@@ -72,6 +86,7 @@ class NotificationItem {
     required this.id,
     required this.kind,
     required this.reference,
+    this.requestTitle = 'Maintenance request',
     required this.read,
   });
   factory NotificationItem.fromJson(Map<String, dynamic> json) =>
@@ -79,11 +94,13 @@ class NotificationItem {
         id: json['id'] as int,
         kind: json['kind'] as String,
         reference: json['reference'] as String,
+        requestTitle: json['request_title'] as String? ?? 'Maintenance request',
         read: json['read_at'] != null,
       );
   final int id;
   final String kind;
   final String reference;
+  final String requestTitle;
   final bool read;
 }
 

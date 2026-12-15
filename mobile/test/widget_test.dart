@@ -55,6 +55,7 @@ void main() {
                 'id': next ? 2 : 1,
                 'kind': 'status',
                 'reference': next ? 'second-notice' : 'first-notice',
+                'request_title': next ? 'Broken light' : 'Leaking tap',
               },
             ],
           });
@@ -76,8 +77,8 @@ void main() {
       expect(button, findsOneWidget);
       await tester.tap(button);
       await tester.pumpAndSettle();
-      expect(find.text('first-notice'), findsOneWidget);
-      expect(find.text('second-notice'), findsOneWidget);
+      expect(find.text('Leaking tap'), findsOneWidget);
+      expect(find.text('Broken light'), findsOneWidget);
       expect(button, findsNothing);
     });
   }
@@ -190,14 +191,14 @@ void main() {
       await _signIn(tester, 'technician');
       await tester.tap(find.text('Tasks'));
       await tester.pumpAndSettle();
-      expect(find.text('old-account-only'), findsOneWidget);
-      await tester.tap(find.text('old-account-only'));
+      expect(find.text('Private test request'), findsOneWidget);
+      await tester.tap(find.text('Private test request'));
       await tester.pumpAndSettle();
       expect(find.text('Start work'), findsOneWidget);
       expect(find.text('Technician tasks'), findsNothing);
       await tester.tap(find.text('Assigned tasks'));
       await tester.pumpAndSettle();
-      expect(find.text('old-account-only'), findsOneWidget);
+      expect(find.text('Private test request'), findsOneWidget);
       await tester.tap(find.text('Profile'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Sign out'));
@@ -224,7 +225,7 @@ void main() {
       expect(find.text('Add a photo'), findsOneWidget);
       await tester.tap(find.text('My requests'));
       await tester.pumpAndSettle();
-      expect(find.text('old-account-only'), findsNothing);
+      expect(find.text('Private test request'), findsNothing);
       expect(find.text('No requests yet'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
@@ -307,8 +308,9 @@ void main() {
                   'id': isNext ? 11 : 10,
                   'reference': isNext ? 'next-request' : 'available-request',
                   'status': 'submitted',
-                  'description':
-                      'Fixture to display even when notifications fail',
+                  'description': isNext
+                      ? 'Damaged ceiling tile'
+                      : 'Loose door hinge',
                 },
               ],
             });
@@ -321,11 +323,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('My requests'));
       await tester.pumpAndSettle();
-      expect(find.text('available-request'), findsOneWidget);
+      expect(find.text('Loose door hinge'), findsOneWidget);
       await tester.tap(find.text('Load more requests'));
       await tester.pumpAndSettle();
-      expect(find.text('available-request'), findsOneWidget);
-      expect(find.text('next-request'), findsOneWidget);
+      expect(find.text('Loose door hinge'), findsOneWidget);
+      expect(find.text('Damaged ceiling tile'), findsOneWidget);
       expect(find.text('Load more requests'), findsNothing);
       expect(find.text('Updates unavailable'), findsNothing);
       await tester.tap(find.text('Updates'));
